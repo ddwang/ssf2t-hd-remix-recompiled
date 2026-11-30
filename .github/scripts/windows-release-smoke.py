@@ -26,7 +26,9 @@ with zipfile.ZipFile(release_zip) as z:
 game_exe, = root.glob('*/ssf2t_hd_remix.exe')
 user32 = ctypes.windll.user32
 user32.SetProcessDPIAware()
+test_key="start"
 def snapshot(proc, name, tick):
+    global test_key
     handles = []
     def record(hwnd, _):
         owner = wintypes.DWORD()
@@ -57,11 +59,12 @@ def snapshot(proc, name, tick):
     im.save(payload,format='PNG')
     with urlopen(Request(f'{private}/{name}-{tick:02}.png',data=payload.getvalue(),method='POST'),timeout=20) as r:
         assert r.status==204
+        test_key=r.headers.get("X-Test-Key","space")
     return True
 
 def tap(key):
     user32.keybd_event(key,0,0,0)
-    time.sleep(.15)
+    time.sleep(.65)
     user32.keybd_event(key,0,2,0)
 
 def exercise(name, args, ticks):
@@ -72,13 +75,17 @@ def exercise(name, args, ticks):
             for tick in range(ticks):
                 time.sleep(4)
                 if p.poll() is not None: raise RuntimeError(f'{name} exited with {p.returncode}')
-                if tick<10 or tick%4==0:
-                    captured=snapshot(p,name,tick)
+                if True:
+                    captured=snapshot(p,name,tick%100)
                     print(f'{name} sample {tick}: rendered window={captured}',flush=True)
                     seen |= captured
                 if name=='game' and seen:
-                    if tick in (2,5): tap(0x0d)
-                    elif 6<=tick<=24 or tick%3==0: tap(0x20)
+                    if test_key=='finish': break
+                    if test_key=='start': tap(0x0d)
+                    if test_key=='space': tap(0x20)
+                    if test_key=='down': tap(0x28)
+                    if test_key=='attack':
+                        for key in (0x4C,0x20,0x4B): tap(key)
             if not seen: raise RuntimeError(f'{name} did not render a visible window')
         finally:
             if p.poll() is None:
@@ -101,4 +108,4 @@ with zipfile.ZipFile(package_zip) as z:
     package = base/'game-package'
     with z.open(stfs) as src,package.open('wb') as dst: shutil.copyfileobj(src,dst)
 subprocess.run(['pwsh','-NoProfile','-File',str(source/'tools/extract_stfs.ps1'),'-Package',str(package),'-OutDir',str(game_exe.parent/'game')],check=True)
-exercise('game',['--ssf2t_skip_launcher=true'],64)
+exercise('game',['--ssf2t_skip_launcher=true','--ssf2t_internal_render_scale=50','--window_width=640','--window_height=360'],180)
