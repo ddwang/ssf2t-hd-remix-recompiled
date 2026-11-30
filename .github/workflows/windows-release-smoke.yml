@@ -36,8 +36,8 @@ jobs:
           Expand-Archive $zip -DestinationPath $dir
           if ((Get-AuthenticodeSignature "$dir/vbaudio_cable64_win10.cat").Status -ne 'Valid') { throw 'Invalid driver signature.' }
           Push-Location $dir
-          python -m pip install pywinauto
           python "$env:GITHUB_WORKSPACE/.github/scripts/windows-test-audio.py"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Pop-Location
           Get-PnpDevice -Class AudioEndpoint -PresentOnly | Format-Table Status,FriendlyName
       - name: Exercise the launcher and game using Direct3D software rendering

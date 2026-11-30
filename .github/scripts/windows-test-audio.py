@@ -1,24 +1,40 @@
+"""Register the signed virtual sound card on a fresh Windows test machine."""
+from ctypes import *
+from ctypes.wintypes import *
 from pathlib import Path
 import subprocess
 import time
-from pywinauto import Desktop
-from pywinauto.application import Application
-app=Application(backend='win32').start(str(Path('VBCABLE_Setup_x64.exe').resolve()))
-dialog=app.top_window()
-dialog.wait('visible',timeout=20)
-buttons=dialog.descendants(class_name='Button')
-print('Setup buttons:',[b.window_text() for b in buttons],flush=True)
-install,=[b for b in buttons if 'install driver' in b.window_text().lower() and 'uninstall' not in b.window_text().lower()]
-install.click()
-for _ in range(30):
-    time.sleep(2)
+
+device_api = WinDLL('setupapi', use_last_error=True)
+newdev = WinDLL('newdev',use_last_error=True)
+class GUID(Structure):
+    _fields_=[('value',c_byte*16)]
+class DEVICE(Structure):
+    _fields_=[('cbSize',DWORD),('ClassGuid',GUID),('DevInst',DWORD),('Reserved',c_size_t)]
+def call(function, result, types, *args):
+    function.argtypes=types
+    function.restype=result
+    val=function(*args)
+    if not val or val==c_void_p(-1).value: raise WinError(get_last_error())
+    return val
+inf=str(Path('vbMmeCable64_win10.inf').resolve())
+guid=GUID()
+name=create_unicode_buffer(64)
+call(device_api.SetupDiGetINFClassW,BOOL,[LPCWSTR,POINTER(GUID),LPWSTR,DWORD,POINTER(DWORD)],inf,byref(guid),name,64,None)
+devices=call(device_api.SetupDiCreateDeviceInfoList,HANDLE,[POINTER(GUID),HWND],byref(guid),None)
+dev=DEVICE()
+dev.cbSize=sizeof(DEVICE)
+call(device_api.SetupDiCreateDeviceInfoW,BOOL,[HANDLE,LPCWSTR,POINTER(GUID),LPCWSTR,HWND,DWORD,POINTER(DEVICE)],devices,name,byref(guid),None,None,1,byref(dev))
+hwid=create_unicode_buffer('VBAudioVACWDM\0')
+call(device_api.SetupDiSetDeviceRegistryPropertyW,BOOL,[HANDLE,POINTER(DEVICE),DWORD,c_void_p,DWORD],devices,byref(dev),1,hwid,sizeof(hwid))
+call(device_api.SetupDiCallClassInstaller,BOOL,[DWORD,HANDLE,POINTER(DEVICE)],0x19,devices,byref(dev))
+reboot=BOOL()
+call(newdev.UpdateDriverForPlugAndPlayDevicesW,BOOL,[HWND,LPCWSTR,LPCWSTR,DWORD,POINTER(BOOL)],None,'VBAudioVACWDM',inf,5,byref(reboot))
+for _ in range(20):
     check=subprocess.run(['powershell','-NoProfile','-Command',"(Get-PnpDevice -Class AudioEndpoint -PresentOnly).FriendlyName"],capture_output=True,text=True)
     if 'CABLE Input' in check.stdout:
         print('Virtual playback endpoint ready.')
         break
-    for w in app.windows():
-        if w.class_name()=='#32770':
-            for b in w.descendants(class_name='Button'):
-                if b.window_text() in ('OK','&OK'): b.click()
+    time.sleep(1)
 else:
-    raise RuntimeError('The virtual playback device did not appear.')
+    raise RuntimeError(f'The playback device did not start, reboot requested={reboot.value}.')
