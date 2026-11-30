@@ -25,6 +25,21 @@ jobs:
           Write-Output "Testing build $run"
       - name: Install the screenshot dependency
         run: python -m pip install "Pillow==12.2.0"
+      - name: Provide a playback device on the hosted desktop
+        timeout-minutes: 4
+        run: |
+          Start-Service AudioEndpointBuilder, Audiosrv
+          $zip = Join-Path $env:RUNNER_TEMP 'cable.zip'
+          Invoke-WebRequest 'https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip' -OutFile $zip
+          if ((Get-FileHash $zip).Hash -ne 'bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90') { throw 'Audio driver checksum mismatch.' }
+          $dir = Join-Path $env:RUNNER_TEMP 'cable'
+          Expand-Archive $zip -DestinationPath $dir
+          if ((Get-AuthenticodeSignature "$dir/vbaudio_cable64_win10.cat").Status -ne 'Valid') { throw 'Invalid driver signature.' }
+          Push-Location $dir
+          python -m pip install pywinauto
+          python "$env:GITHUB_WORKSPACE/.github/scripts/windows-test-audio.py"
+          Pop-Location
+          Get-PnpDevice -Class AudioEndpoint -PresentOnly | Format-Table Status,FriendlyName
       - name: Exercise the launcher and game using Direct3D software rendering
         env:
           WINDOWS_PREVIEW_QA_URL: ${{ secrets.WINDOWS_PREVIEW_QA_URL }}
