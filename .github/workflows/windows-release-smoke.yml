@@ -17,9 +17,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $run = gh run list --repo $env:GITHUB_REPOSITORY --branch build/windows-preview --workflow windows-preview.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId'
+          $run = gh run list --repo $env:GITHUB_REPOSITORY --branch build/windows-preview --status success --limit 10 --json workflowName,databaseId --jq 'map(select(.workflowName == "Windows base game preview"))[0].databaseId'
           if (-not $run) { throw 'No successful build is available.' }
-          gh run download $run --name windows-base-preview --dir "$env:RUNNER_TEMP/candidate"
+          gh run download $run --repo $env:GITHUB_REPOSITORY --name windows-base-preview --dir "$env:RUNNER_TEMP/candidate"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Write-Output "Testing build $run"
       - name: Install the screenshot dependency
