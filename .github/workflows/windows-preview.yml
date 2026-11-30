@@ -21,6 +21,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Run release scanner tests
+        run: ./tools/test-release-check.ps1
+
       - name: Fetch the private base game input
         shell: pwsh
         env:
@@ -56,9 +59,6 @@ jobs:
 
       - name: Build and verify the base game ZIP
         run: ./tools/package-release.ps1 -BaseOnly
-
-      - name: Run release scanner tests
-        run: ./tools/test-release-check.ps1
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:

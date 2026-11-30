@@ -115,3 +115,4 @@ if ($problems.Count) {
     exit 1
 }
 Write-Host "Release folder is clean: $Folder"
+exit 0

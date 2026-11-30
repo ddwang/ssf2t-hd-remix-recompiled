@@ -18,6 +18,22 @@ The character packages of Evil Ryu and Violent Ken come from `assets\characters`
 
 `tools\test-release-check.ps1` (part of `tools\test.ps1`) runs the scanner against staged folders that each add one forbidden item.
 
+### Build a Windows base-game preview
+
+To package version 0.0.1.3 with the original roster, run the following command from a Windows checkout with your base game in `game\extracted`.
+
+```powershell
+pwsh -File tools\package-release.ps1 -BaseOnly
+```
+
+The script writes `dist\SSF2THDRemix-v<version>-base-windows-x64.zip` and its SHA-256 checksum.
+To verify a downloaded preview, pass both `-BaseOnly` and `-VerifyOnly <zip>`.
+
+To use GitHub Actions, set the repository secret `WINDOWS_PREVIEW_BASE_XEX_URL` to a private HTTPS download URL for your base `default.xex`.
+Run **Windows base game preview** from the Actions tab, or push to `build/windows-preview`.
+The workflow checks the input hash, builds on Windows x64, and uploads the ZIP and checksum as the `windows-base-preview` artifact.
+After the run, expire the URL and remove the secret if you created them for a single build.
+
 ## Release notes
 
 `.github\release-notes-v<version>.md`. The checksum is filled from the generated ZIP.
