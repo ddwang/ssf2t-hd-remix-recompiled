@@ -13,6 +13,10 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 240
     steps:
+      - name: Preserve source line endings and allow long Windows paths
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -29,6 +33,26 @@ jobs:
 
       - name: Install the updater toolchain
         run: C:\msys64\usr\bin\bash.exe -lc "pacman -S --needed --noconfirm mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-llvm mingw-w64-clang-x86_64-lld"
+
+      - name: Restore the patched Windows SDK
+        id: sdk
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: tools/rexglue/win-amd64
+          key: windows-2025-sdk-${{ hashFiles('patches/rexglue-sdk/**', 'tools/*runtime*.ps1', 'tools/codegen.ps1') }}
+
+      - name: Prepare the base game and patched runtime
+        run: |
+          ./tools/codegen.ps1 -Variant base
+          . ./tools/rexruntime-patch.ps1
+          Update-PatchedRuntime (Join-Path $PWD 'tools/rexglue/win-amd64')
+
+      - name: Cache the patched Windows SDK
+        if: steps.sdk.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: tools/rexglue/win-amd64
+          key: ${{ steps.sdk.outputs.cache-primary-key }}
 
       - name: Build and verify the base game ZIP
         run: ./tools/package-release.ps1 -BaseOnly

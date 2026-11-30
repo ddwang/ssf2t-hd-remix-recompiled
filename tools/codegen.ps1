@@ -87,7 +87,7 @@ function Build-GuestImage($Item, $PatchSource) {
     Assert-GuestStaging $Item
 
     $log = Join-Path $paths.Work 'codegen.log'
-    $extra = if ($Force -or @(Get-MissingGuestFiles $paths.Raw).Count) { @('--ignore-stamp') } else { @() }
+    $extra = @(if ($Force -or @(Get-MissingGuestFiles $paths.Raw).Count) { '--ignore-stamp' })
     Push-Location $root
     try {
         # rexglue logs to stderr; in Windows PowerShell 5.1 that would trip 'Stop', so judge by exit code.
