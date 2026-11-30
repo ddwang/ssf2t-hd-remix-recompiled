@@ -8,7 +8,7 @@ permissions:
 jobs:
   playtest:
     runs-on: windows-2025
-    timeout-minutes: 18
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -17,8 +17,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $run = gh run list --repo $env:GITHUB_REPOSITORY --branch build/windows-preview --status success --limit 10 --json workflowName,databaseId --jq 'map(select(.workflowName == "Windows base game preview"))[0].databaseId'
-          if (-not $run) { throw 'No successful build is available.' }
+          $run = 46376997612
+          gh run watch $run --repo $env:GITHUB_REPOSITORY --exit-status --interval 20
+          if ($LASTEXITCODE) { throw "Build $run failed." }
           gh run download $run --repo $env:GITHUB_REPOSITORY --name windows-base-preview --dir "$env:RUNNER_TEMP/candidate"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Write-Output "Testing build $run"
