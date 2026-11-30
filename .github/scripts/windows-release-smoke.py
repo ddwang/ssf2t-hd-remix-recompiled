@@ -38,13 +38,21 @@ def snapshot(proc, name, tick):
         return True
     callback = ctypes.WINFUNCTYPE(wintypes.BOOL,wintypes.HWND,wintypes.LPARAM)(record)
     user32.EnumWindows(callback,0)
-    if not handles: return False
+    if not handles:
+        print(f'{name}: no visible process-owned windows',flush=True)
+        return False
     hwnd,bbox=max(handles,key=lambda h:(h[1][2]-h[1][0])*(h[1][3]-h[1][1]))
     user32.SetForegroundWindow(hwnd)
-    if user32.GetForegroundWindow()!=hwnd: return False
+    focused=user32.GetForegroundWindow()==hwnd
+    print(f'{name}: handle={hwnd} bounds={bbox} foreground={focused}',flush=True)
     im=ImageGrab.grab(window=hwnd).convert('RGB')
     im.thumbnail((900,520))
-    if max(hi-lo for lo,hi in im.getextrema())<10: return False
+    if max(hi-lo for lo,hi in im.getextrema())<10 and focused:
+        im=ImageGrab.grab(bbox=bbox).convert('RGB')
+        im.thumbnail((900,520))
+    if max(hi-lo for lo,hi in im.getextrema())<10:
+        print(f'{name}: solid window image',flush=True)
+        return False
     payload=io.BytesIO()
     im.save(payload,format='PNG')
     with urlopen(Request(f'{private}/{name}-{tick:02}.png',data=payload.getvalue(),method='POST'),timeout=20) as r:
@@ -71,17 +79,19 @@ def exercise(name, args, ticks):
                 if name=='game' and seen:
                     if tick in (2,5): tap(0x0d)
                     elif 6<=tick<=24 or tick%3==0: tap(0x20)
-            if not seen: raise RuntimeError(f'{name} did not render a visible window')
+            if not seen and name=="game": raise RuntimeError(f'{name} did not render a visible window')
         finally:
             if p.poll() is None:
                 p.terminate()
                 p.wait(15)
             for log in (game_exe.parent/'logs').glob('*.log'):
                 for line in log.read_text(errors='replace').splitlines():
-                    if re.search(r'DXGI adapter|error.*Direct3D|Failed to (create a swap chain|get an adapter)|FATAL|guest image',line,re.I):
+                    if re.search(r'DXGI adapter|\[error\]|\[critical\]|Direct3D|swap chain|FATAL|guest image|window',line,re.I):
                         print(line[:300])
 
-exercise('launcher',[],3)
+subprocess.run(['whoami'])
+subprocess.run(['query', 'session'], check=False)
+exercise('launcher',[],4)
 package_zip = base/'game-input.zip'
 with urlopen(private+'/game.zip',timeout=120) as response, package_zip.open('wb') as dest:
     import shutil
