@@ -24,6 +24,9 @@ root = base/'release-smoke'
 with zipfile.ZipFile(release_zip) as z:
     z.extractall(root)
 game_exe, = root.glob('*/ssf2t_hd_remix.exe')
+# The hosted runner has no audio device. SDL's dummy driver consumes the game's audio.
+os.environ['SDL_AUDIO_DRIVER']='dummy'
+os.environ['SDL_AUDIODRIVER']='dummy'
 user32 = ctypes.windll.user32
 user32.SetProcessDPIAware()
 def snapshot(proc, name, tick):
@@ -79,7 +82,7 @@ def exercise(name, args, ticks):
                 if name=='game' and seen:
                     if tick in (2,5): tap(0x0d)
                     elif 6<=tick<=24 or tick%3==0: tap(0x20)
-            if not seen and name=="game": raise RuntimeError(f'{name} did not render a visible window')
+            if not seen: raise RuntimeError(f'{name} did not render a visible window')
         finally:
             if p.poll() is None:
                 p.terminate()
