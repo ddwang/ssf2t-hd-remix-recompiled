@@ -1,0 +1,46 @@
+name: Windows base game preview
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [build/windows-preview]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-2025
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Fetch the private base game input
+        shell: pwsh
+        env:
+          BASE_XEX_URL: ${{ secrets.WINDOWS_PREVIEW_BASE_XEX_URL }}
+        run: |
+          if (([uri]$env:BASE_XEX_URL).Scheme -ne 'https') { throw 'Set WINDOWS_PREVIEW_BASE_XEX_URL to a private HTTPS download URL.' }
+          New-Item -ItemType Directory -Force game/extracted | Out-Null
+          try { Invoke-WebRequest $env:BASE_XEX_URL -OutFile game/extracted/default.xex -MaximumRetryCount 2 }
+          catch { throw 'The private base game download failed.' }
+
+      - name: Install the updater toolchain
+        run: C:\msys64\usr\bin\bash.exe -lc "pacman -S --needed --noconfirm mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-llvm mingw-w64-clang-x86_64-lld"
+
+      - name: Build and verify the base game ZIP
+        run: ./tools/package-release.ps1 -BaseOnly
+
+      - name: Run release scanner tests
+        run: ./tools/test-release-check.ps1
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-base-preview
+          path: |
+            dist/*-base-windows-x64.zip
+            dist/*-base-windows-x64.sha256
+          if-no-files-found: error
+          retention-days: 3
