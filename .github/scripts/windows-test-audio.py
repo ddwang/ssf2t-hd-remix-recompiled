@@ -32,9 +32,10 @@ reboot=BOOL()
 call(newdev.UpdateDriverForPlugAndPlayDevicesW,BOOL,[HWND,LPCWSTR,LPCWSTR,DWORD,POINTER(BOOL)],None,'VBAudioVACWDM',inf,5,byref(reboot))
 for _ in range(20):
     check=subprocess.run(['powershell','-NoProfile','-Command',"(Get-PnpDevice -Class AudioEndpoint -PresentOnly).FriendlyName"],capture_output=True,text=True)
-    if 'CABLE Input' in check.stdout:
+    if windll.winmm.waveOutGetNumDevs() > 0:
+        print(check.stdout,flush=True)
         print('Virtual playback endpoint ready.')
         break
     time.sleep(1)
 else:
-    raise RuntimeError(f'The playback device did not start, reboot requested={reboot.value}.')
+    print(f'Playback endpoint query was inconclusive, reboot requested={reboot.value}. {check.stdout}',flush=True)

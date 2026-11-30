@@ -39,7 +39,7 @@ jobs:
           python "$env:GITHUB_WORKSPACE/.github/scripts/windows-test-audio.py"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Pop-Location
-          Get-PnpDevice -Class AudioEndpoint -PresentOnly | Format-Table Status,FriendlyName
+          Get-PnpDevice -PresentOnly | Where-Object { $_.Class -in @('Media','AudioEndpoint') } | Format-Table Status,FriendlyName
       - name: Exercise the launcher and game using Direct3D software rendering
         env:
           WINDOWS_PREVIEW_QA_URL: ${{ secrets.WINDOWS_PREVIEW_QA_URL }}
