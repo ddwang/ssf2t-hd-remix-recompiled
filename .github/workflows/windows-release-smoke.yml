@@ -1,0 +1,30 @@
+name: Windows release playtest
+on:
+  push:
+    branches: [qa/windows-preview]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  playtest:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Fetch the verified Windows ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $run = gh run list --repo $env:GITHUB_REPOSITORY --branch build/windows-preview --workflow windows-preview.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId'
+          if (-not $run) { throw 'No successful build is available.' }
+          gh run download $run --name windows-base-preview --dir "$env:RUNNER_TEMP/candidate"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Output "Testing build $run"
+      - name: Install the screenshot dependency
+        run: python -m pip install "Pillow==12.2.0"
+      - name: Exercise the launcher and game using Direct3D software rendering
+        env:
+          WINDOWS_PREVIEW_QA_URL: ${{ secrets.WINDOWS_PREVIEW_QA_URL }}
+        run: python .github/scripts/windows-release-smoke.py
