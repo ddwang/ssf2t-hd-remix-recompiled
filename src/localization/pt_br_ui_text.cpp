@@ -119,6 +119,15 @@ Frame counter	Contador de quadros
 Shows the game's frame rate in the corner. F2 switches it while playing.	Mostra a taxa de quadros do jogo no canto da tela. F2 alterna durante o jogo.
 Move overlay	Golpe atual
 Shows each fighter's current move during a fight. F5 switches it while playing.	Mostra o golpe atual de cada lutador durante a luta. F5 alterna durante o jogo.
+Crouching	Agachado
+Standing	Em pé
+Jumping	Pulando
+Blocking	Bloqueando
+Hit	Atingido
+Knocked down	Derrubado
+Special	Especial
+Forward Hop	Hop para frente
+Back Hop	Hop para trás
 Hidden	Oculto
 Shown	Visível
 Infinite Time	Tempo Infinito

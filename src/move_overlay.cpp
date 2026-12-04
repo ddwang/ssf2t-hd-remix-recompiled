@@ -80,7 +80,8 @@ class MoveOverlay final : public rex::ui::ImGuiDialog {
     if (!netplay::PlausibleGuestPointer(block) || !LoadFont()) return;
     const UiToScreen map = HudMapping(io.DisplaySize);
     for (int side = 0; side < 2; ++side) {
-      const FighterAction action = ReadFighterAction(memory, block + netplay::kFighterOffsets[side]);
+      FighterAction action = ReadFighterAction(memory, block + netplay::kFighterOffsets[side]);
+      action.host_move = character::GlobalHostMoves().For(side).kind;
       if (action.character < 0) continue;
       const std::string label = MoveLabel(action);
       const float width = float(GameTextWidth(*font_, label)) * kFontScale;
