@@ -684,7 +684,8 @@ add_dependencies(ssf2t_runtime_tests ssf2t_fight_area_tests)
 
 # Move overlay: the label for each fighter state, the special names and the game font reader. Headless.
 add_executable(ssf2t_move_overlay_tests EXCLUDE_FROM_ALL tests/move_overlay_tests.cpp src/game_font.cpp
-    src/updater/third_party/miniz/miniz.c)
+    src/localization/game_text.cpp src/localization/pt_br_game_text.cpp src/localization/ui_text.cpp
+    src/localization/pt_br_ui_text.cpp src/updater/third_party/miniz/miniz.c)
 target_include_directories(ssf2t_move_overlay_tests PRIVATE src)
 target_compile_definitions(ssf2t_move_overlay_tests PRIVATE SSF2T_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 add_dependencies(ssf2t_runtime_tests ssf2t_move_overlay_tests)

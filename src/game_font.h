@@ -38,14 +38,35 @@ std::optional<GameFont> ParseGameFont(std::span<const uint8_t> rf);
 // An SG28XT03 texture of big-endian ARGB4444 texels named `name`, as RGBA8.
 std::optional<FontTexture> DecodeFontTexture(std::span<const uint8_t> file, std::string_view name);
 
-// Calls draw(glyph, pen) for each glyph of `text` that `font` has, with the pen in texels after kerning. Returns the
-// width in texels.
+// Decodes the UTF-8 sequence of up to three bytes at `at` into the code point a glyph code matches. A byte that doesn't
+// start a whole sequence comes back as itself.
+inline uint16_t NextCodePoint(std::string_view text, size_t& at) {
+  const uint8_t lead = uint8_t(text[at++]);
+  size_t extra = 0;
+  uint16_t code = lead;
+  if (lead >= 0xE0 && lead < 0xF0) {
+    extra = 2;
+    code = lead & 0x0F;
+  } else if (lead >= 0xC0 && lead < 0xE0) {
+    extra = 1;
+    code = lead & 0x1F;
+  }
+  if (at + extra > text.size()) return lead;
+  for (size_t i = 0; i < extra; ++i) {
+    if ((uint8_t(text[at + i]) & 0xC0) != 0x80) return lead;
+  }
+  for (size_t i = 0; i < extra; ++i) code = uint16_t(code << 6 | (uint8_t(text[at++]) & 0x3F));
+  return code;
+}
+
+// Calls draw(glyph, pen) for each glyph of the UTF-8 `text` that `font` has, with the pen in texels after kerning.
+// Returns the width in texels.
 template <typename Draw>
 int WalkGameText(const GameFont& font, std::string_view text, Draw&& draw) {
   int pen = 0;
   uint16_t previous = 0;
-  for (const char c : text) {
-    const uint16_t code = uint8_t(c);
+  for (size_t at = 0; at < text.size();) {
+    const uint16_t code = NextCodePoint(text, at);
     const auto glyph = font.glyphs.find(code);
     if (glyph == font.glyphs.end()) continue;
     if (const auto kern = font.kerning.find({previous, code}); kern != font.kerning.end()) pen += kern->second;
