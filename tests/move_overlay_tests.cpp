@@ -6,6 +6,8 @@
 #include <vector>
 
 #include "game_font.h"
+#include "language_setting.h"
+#include "localization/active_language.h"
 #include "move_overlay.h"
 
 using namespace ssf2t;
@@ -24,9 +26,9 @@ int g_checks = 0;
     }                                                               \
   } while (0)
 
-constexpr int kRyu = 0;
+constexpr int kRyu = character::kRyuGuestCharacter;
 constexpr int kHonda = 1;
-constexpr int kKen = 4;
+constexpr int kKen = character::kKenGuestCharacter;
 
 FighterAction Action(uint8_t state, uint8_t step = 0) {
   FighterAction a;
@@ -139,14 +141,75 @@ int main() {
   // The other characters' ids, checked in the game.
   CHECK(MoveLabel(Special(kHonda, 0)) == "Torpedo");
   CHECK(MoveLabel(Special(kHonda, 8)) == "Ochio Throw");
-  CHECK(MoveLabel(Special(2, 12)) == "Hop");                 // Blanka
+  CHECK(MoveLabel(Special(2, 12)) == "Back Hop");            // Blanka
   CHECK(MoveLabel(Special(3, 4)) == "Super");                // Guile
   CHECK(MoveLabel(Special(10, 12)) == "Alt Dashing Upper");  // Balrog
   CHECK(MoveLabel(Special(11, 12)) == "Flip Kick");          // Vega
-  CHECK(MoveLabel(Special(15, 6)) == "Jackknife Maximum");   // Dee Jay
-  CHECK(MoveLabel(Special(16, 0)) == "Special");             // Akuma, unmapped
+  CHECK(MoveLabel(Special(15, 6)) == "Up Kick");             // Dee Jay
+  CHECK(MoveLabel(Special(5, 0)) == "Spinning Bird Kick");    // Chun-Li
+  CHECK(MoveLabel(Special(5, 6)) == "Up Kick");
+  CHECK(MoveLabel(Special(online::kAkumaCharacter, 6)) == "Red Hadoken");
+  CHECK(MoveLabel(Special(online::kAkumaCharacter, 8)) == "Teleport");
+
+  // Variants the special id doesn't tell apart.
+  FighterAction hadoken = Special(kRyu, 0);
+  hadoken.step = kFireballStep;
+  hadoken.projectile = 0x1840;
+  CHECK(MoveLabel(hadoken) == "Hadoken");
+  hadoken.projectile = 0;
+  CHECK(MoveLabel(hadoken) == "Fake Hadoken");
+  FighterAction overhead = Special(kKen, 8);
+  overhead.step = kSpecialFollowUpStep;
+  CHECK(MoveLabel(overhead) == "Overhead Kick");
+  FighterAction rekka = Special(14, 0);  // Fei Long
+  CHECK(MoveLabel(rekka) == "Rekka Punch 1");
+  rekka.step = kSpecialFollowUpStep;
+  CHECK(MoveLabel(rekka) == "Rekka Punch 2");
+  rekka.step = kRekkaThirdStep;
+  CHECK(MoveLabel(rekka) == "Rekka Punch 3");
+  FighterAction air_fireball = Special(online::kAkumaCharacter, 0);
+  CHECK(MoveLabel(air_fireball) == "Hadoken");
+  air_fireball.airborne = 1;
+  CHECK(MoveLabel(air_fireball) == "Air Fireball");
+  FighterAction drill = Normal(kAirStance, kKickButton, 4);
+  drill.character = 7;  // Dhalsim
+  CHECK(MoveLabel(drill) == "Drill");
+  drill.button = 0;
+  CHECK(MoveLabel(drill) == "Head-First Drill");
+  FighterAction host = Special(kRyu, 14);
+  host.host_move = character::HostMoveKind::kRagingDemon;
+  CHECK(MoveLabel(host) == "Shun Goku Satsu");
+  host.host_move = character::HostMoveKind::kInazuma;
+  CHECK(MoveLabel(host) == "Inazuma Kick");
   CHECK(SpecialName(-1, 0).empty());
   CHECK(SpecialName(online::kCharacterCount, 0).empty());
+
+  // UTF-8 text walks by code point, so the font's Latin-1 glyphs are found.
+  {
+    const std::string_view text = "P\xC3\xA9\xE2\x80\x94";
+    size_t at = 0;
+    CHECK(NextCodePoint(text, at) == 'P');
+    CHECK(NextCodePoint(text, at) == 0xE9);
+    CHECK(NextCodePoint(text, at) == 0x2014 && at == text.size());
+    const std::string_view broken = "\xC3" "A";
+    at = 0;
+    CHECK(NextCodePoint(broken, at) == 0xC3 && at == 1);
+  }
+
+  // In Portugues Brasil the words come from the UI table and the move names from the game's translated move list.
+  localization::SetActiveLanguage(kPortugueseBrazilKey);
+  CHECK(MoveLabel(Action(kStateCrouch)) == "Agachado");
+  CHECK(MoveLabel(Normal(0, kKickButton, 2)) == "Em p\xC3\xA9 MK");
+  CHECK(MoveLabel(Action(kStateHit, 4)) == "Derrubado");
+  CHECK(MoveLabel(Special(kKen, 10)) == "Chute Especial 1");
+  CHECK(MoveLabel(Special(kRyu, 0)) == "Hadoken");
+  CHECK(MoveLabel(Special(kRyu, 200)) == "Especial");
+  CHECK(MoveLabel(hadoken) == "Hadoken Falso");
+  CHECK(MoveLabel(overhead) == "Chute Overhead");
+  CHECK(MoveLabel(air_fireball) == "Fireball A\xC3\xA9rea");
+  CHECK(MoveLabel(drill) == "Head-First Drill");
+  localization::SetActiveLanguage("en");
+  CHECK(MoveLabel(Action(kStateCrouch)) == "Crouching");
 
   std::printf("%d/%d checks passed\n", g_checks - g_failures, g_checks);
   return g_failures == 0 ? 0 : 1;

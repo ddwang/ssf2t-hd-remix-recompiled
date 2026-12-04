@@ -14,6 +14,7 @@
 #include "aspect_ratio.h"
 #include "character/akuma_portrait.h"
 #include "game_font.h"
+#include "netplay/fight_snapshot.h"
 #include "netplay/guest_netplay.h"
 #include "presentation_setting.h"
 #include "settings.h"
@@ -34,6 +35,29 @@ constexpr float kShadowOffset = 4.0f;
 constexpr float kNameLeft = 376.0f;    // p1_gamertag x 386, hud x -10
 constexpr float kNameRight = 1540.0f;  // p2_gamertag x 1550, hud x -10
 constexpr float kMoveTop = 246.0f;     // gamertag y 175, hud y 28.8, then one line of 42
+
+// Fighter fields; the offsets are the same in both game images.
+constexpr uint32_t kActionStateOffset = 0x03;
+constexpr uint32_t kActionStepOffset = 0x04;
+constexpr uint32_t kActionButtonOffset = 0x186;
+constexpr uint32_t kActionStrengthOffset = 0x187;
+constexpr uint32_t kActionStanceOffset = 0x188;
+constexpr uint32_t kActionAirborneOffset = 0x181;
+constexpr uint32_t kActionProjectileOffset = 0x1D4;
+
+FighterAction ReadFighterAction(const netplay::GuestMemory& memory, uint32_t fighter) {
+  FighterAction a;
+  a.character = netplay::FighterCharacter(memory, fighter);
+  a.state = memory.U8(fighter + kActionStateOffset);
+  a.step = memory.U8(fighter + kActionStepOffset);
+  if (a.character >= 0) a.move = memory.U8(fighter + kSpecials[size_t(a.character)].offset);
+  a.button = memory.U8(fighter + kActionButtonOffset);
+  a.strength = memory.U8(fighter + kActionStrengthOffset);
+  a.stance = memory.U8(fighter + kActionStanceOffset);
+  a.airborne = memory.U8(fighter + kActionAirborneOffset);
+  a.projectile = memory.U16(fighter + kActionProjectileOffset);
+  return a;
+}
 
 // The fight work's mode words: the second is 4 for a match, the third 10 while a round is fought. Character select,
 // the VS screen and the round call run in the same fight loop with other values.
@@ -80,7 +104,8 @@ class MoveOverlay final : public rex::ui::ImGuiDialog {
     if (!netplay::PlausibleGuestPointer(block) || !LoadFont()) return;
     const UiToScreen map = HudMapping(io.DisplaySize);
     for (int side = 0; side < 2; ++side) {
-      const FighterAction action = ReadFighterAction(memory, block + netplay::kFighterOffsets[side]);
+      FighterAction action = ReadFighterAction(memory, block + netplay::kFighterOffsets[side]);
+      action.host_move = character::GlobalHostMoves().For(side).kind;
       if (action.character < 0) continue;
       const std::string label = MoveLabel(action);
       const float width = float(GameTextWidth(*font_, label)) * kFontScale;
@@ -95,15 +120,13 @@ class MoveOverlay final : public rex::ui::ImGuiDialog {
   bool LoadFont() {
     if (tried_) return texture_ != nullptr;
     tried_ = true;
-    const std::vector<uint8_t> rf = ReadArchiveEntry(archive_, kFontKey);
-    const std::vector<uint8_t> file = ReadArchiveEntry(archive_, kFontTextureKey);
-    font_ = ParseGameFont(rf);
-    const std::optional<FontTexture> texture = DecodeFontTexture(file, kFontTextureName);
+    font_ = ParseGameFont(ReadArchiveEntry(archive_, kFontKey));
+    const std::optional<FontTexture> texture =
+        DecodeFontTexture(ReadArchiveEntry(archive_, kFontTextureKey), kFontTextureName);
     if (!font_ || !texture || !immediate_drawer_) {
       REXLOG_WARN("Move overlay: could not load {} from {}", kFontTextureName, archive_.string());
       return false;
     }
-    texture_size_ = ImVec2(float(texture->width), float(texture->height));
     texture_ = immediate_drawer_->CreateTexture(uint32_t(texture->width), uint32_t(texture->height),
                                                 rex::ui::ImmediateTextureFilter::kLinear, false, texture->rgba.data());
     return texture_ != nullptr;
@@ -112,12 +135,14 @@ class MoveOverlay final : public rex::ui::ImGuiDialog {
   void DrawText(const UiToScreen& map, std::string_view text, float x, float top, ImU32 colour) {
     ImDrawList* list = ImGui::GetBackgroundDrawList();
     const ImTextureID id = reinterpret_cast<ImTextureID>(texture_.get());
+    const float width = float(texture_->width);
+    const float height = float(texture_->height);
     WalkGameText(*font_, text, [&](const GameFont::Glyph& g, int pen) {
       const float gx = x + float(pen + g.left) * kFontScale;
       const float gy = top + float(g.top) * kFontScale;
       list->AddImage(id, map(gx, gy), map(gx + float(g.width) * kFontScale, gy + float(g.height) * kFontScale),
-                     ImVec2(float(g.x) / texture_size_.x, float(g.y) / texture_size_.y),
-                     ImVec2(float(g.x + g.width) / texture_size_.x, float(g.y + g.height) / texture_size_.y), colour);
+                     ImVec2(float(g.x) / width, float(g.y) / height),
+                     ImVec2(float(g.x + g.width) / width, float(g.y + g.height) / height), colour);
     });
   }
 
@@ -126,7 +151,6 @@ class MoveOverlay final : public rex::ui::ImGuiDialog {
   bool tried_ = false;
   std::optional<GameFont> font_;
   std::unique_ptr<rex::ui::ImmediateTexture> texture_;
-  ImVec2 texture_size_;
 };
 
 }  // namespace
