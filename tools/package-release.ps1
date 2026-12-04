@@ -23,12 +23,13 @@
 param(
     [switch]$Clean,
     [switch]$SkipBuild,
+    [switch]$BaseOnly,
     [string]$VerifyOnly  # only check a staged folder or a release ZIP, then exit
 )
 $ErrorActionPreference = 'Stop'
 
 $Root = Split-Path $PSScriptRoot -Parent
-$ReleaseBuild = Join-Path $Root 'build-release'
+$ReleaseBuild = if ($BaseOnly) { Join-Path $Root 'out\build-release-base' } else { Join-Path $Root 'build-release' }
 $UpdaterBuild = Join-Path $ReleaseBuild 'trg-updater-clang64'
 $Packaging = Join-Path $Root 'packaging'
 $SdkRoot = Join-Path $Root 'tools\rexglue\win-amd64'
@@ -51,7 +52,7 @@ function Write-Problems($problems) {
 
 function Invoke-FolderCheck([string]$Folder) {
     $global:LASTEXITCODE = 0
-    & $CheckFolder -Folder $Folder
+    & $CheckFolder -Folder $Folder -BaseOnly:$BaseOnly | Out-Host
     return $LASTEXITCODE -eq 0
 }
 
@@ -94,7 +95,8 @@ if ($VerifyOnly) {
 $cmake = Get-Content (Join-Path $Root 'CMakeLists.txt') -Raw
 if ($cmake -notmatch '(?m)^\s*project\(\s*ssf2t_hd_remix\s+VERSION\s+(\d+\.\d+\.\d+)') { throw 'Project VERSION not found in CMakeLists.txt' }
 $Version = $Matches[1]
-$Name = "SSF2THDRemix-v$Version-windows-x64"
+$flavor = if ($BaseOnly) { '-base' } else { '' }
+$Name = "SSF2THDRemix-v$Version$flavor-windows-x64"
 $Dist = Join-Path $Root 'dist'
 $Stage = Join-Path $Dist $Name
 $Symbols = Join-Path $Dist "$Name-symbols"
@@ -105,11 +107,13 @@ Write-Host ''
 Write-Host "Super Street Fighter II Turbo HD Remix PC port $Version - Windows release package (local only)"
 
 # Fails before the long build: a release holds every character package or none is made.
-$characterProblems = @(Test-CharacterPackages $CharacterInputs $CharacterPackages)
-if ($characterProblems.Count) { Write-Problems $characterProblems; throw 'assets\characters does not hold the packages src\character\character_packages.h names' }
+if (-not $BaseOnly) {
+    $characterProblems = @(Test-CharacterPackages $CharacterInputs $CharacterPackages)
+    if ($characterProblems.Count) { Write-Problems $characterProblems; throw 'Missing or invalid character packages in assets\characters' }
+}
 
 if (-not $SkipBuild) {
-    $build = @{ Config = 'Release'; BuildDir = $ReleaseBuild; RequireTitleUpdate = $true }
+    $build = @{ Config = 'Release'; BuildDir = $ReleaseBuild; BaseOnly = $BaseOnly; RequireTitleUpdate = -not $BaseOnly }
     if ($Clean) { $build.Clean = $true }
     & (Join-Path $PSScriptRoot 'build.ps1') @build
     & (Join-Path $PSScriptRoot 'build-updater.ps1') -OutDir $UpdaterBuild
@@ -120,7 +124,8 @@ $runtimeProblems = @(Test-PatchedRuntime $SdkRoot) + @(Test-StagedRuntime $SdkRo
 if ($runtimeProblems.Count) { Write-Problems $runtimeProblems; throw 'tools\rexglue or the release build does not hold the runtime and GPU plugin this branch needs (build without -SkipBuild)' }
 $cache = Join-Path $ReleaseBuild 'CMakeCache.txt'
 if (-not (Select-String -Path $cache -SimpleMatch 'CMAKE_BUILD_TYPE:STRING=Release' -Quiet)) { throw "$ReleaseBuild is not a Release build" }
-if (-not (Select-String -Path $cache -SimpleMatch 'SSF2T_TITLE_UPDATE_IMAGE:STRING=ON' -Quiet)) { throw "$ReleaseBuild does not contain both game versions (build without -SkipBuild, with default.xexp present)" }
+$expectedImage = if ($BaseOnly) { 'OFF' } else { 'ON' }
+if (-not (Select-String -Path $cache -SimpleMatch "SSF2T_TITLE_UPDATE_IMAGE:STRING=$expectedImage" -Quiet)) { throw "$ReleaseBuild has the wrong game versions. Build without -SkipBuild." }
 $stamp = Read-RuntimeStamp $SdkRoot
 
 foreach ($leaf in $ProgramFiles) {
@@ -145,7 +150,9 @@ New-Item -ItemType Directory -Force $AssetDir | Out-Null
 foreach ($asset in $AssetFiles) {
     Copy-Item -LiteralPath (Join-Path $Root $asset) $AssetDir
 }
-Copy-CharacterPackages (Join-Path $ReleaseBuild 'assets\characters') (Join-Path $Stage 'assets\characters') $CharacterPackages
+if (-not $BaseOnly) {
+    Copy-CharacterPackages (Join-Path $ReleaseBuild 'assets\characters') (Join-Path $Stage 'assets\characters') $CharacterPackages
+}
 foreach ($leaf in @('rexruntime.dll', 'rexgpu-xenos.dll')) {
     $staged = Get-FileSha256 (Join-Path $Stage $leaf)
     if ($staged -ne (Get-FileSha256 (Join-Path $SdkRoot "bin\$leaf"))) { throw "$leaf is not the file installed in tools\rexglue" }
@@ -159,7 +166,8 @@ foreach ($leaf in $LicenseFiles) {
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing license file: $source" }
     Copy-Item -LiteralPath $source (Join-Path $Stage 'licenses')
 }
-$readme = (Get-Content (Join-Path $Packaging 'README.txt') -Raw).Replace('@VERSION@', $Version) -replace "\r?\n", "`r`n"
+$readmeFile = if ($BaseOnly) { 'windows\README-base.txt' } else { 'README.txt' }
+$readme = (Get-Content (Join-Path $Packaging $readmeFile) -Raw).Replace('@VERSION@', $Version) -replace "\r?\n", "`r`n"
 [IO.File]::WriteAllText((Join-Path $Stage 'README.txt'), $readme, $Utf8NoBom)
 
 # Application identity: the version and name in the executable, the PerMonitorV2 manifest and no debug runtime.

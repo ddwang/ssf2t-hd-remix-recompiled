@@ -521,7 +521,7 @@ void TestPackagingNames() {
   CHECK(cmake.find("project(ssf2t_hd_remix VERSION") != std::string::npos);
   CHECK(cmake.find("trg-updater") != std::string::npos);
   CHECK(cmake.find("update_config.cpp") != std::string::npos);
-  CHECK(windows_package.find("SSF2THDRemix-v$Version-windows-x64") != std::string::npos);
+  CHECK(windows_package.find("SSF2THDRemix-v$Version$flavor-windows-x64") != std::string::npos);
   CHECK(windows_package.find("trg-updater.exe") != std::string::npos);
   CHECK(windows_package.find("project\\(\\s*ssf2t_hd_remix\\s+VERSION") != std::string::npos);
   CHECK(linux_package.find("SSF2THDRemix-v$VERSION-x86_64") != std::string::npos);

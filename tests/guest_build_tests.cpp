@@ -102,13 +102,13 @@ void TestBaseGameAloneIsACompleteBuild() {
   const std::string build = Read("tools/build.ps1");
   CHECK(!Has(build, "Missing $Xexp"));
   CHECK(!Has(build, "throw \"Unsupported $Xexp"));
-  CHECK(Has(build, "$TitleUpdateImage = Test-Path (Join-Path $Root 'generated\\tu\\ssf2t-guest.stamp')"));
+  CHECK(Has(build, "$TitleUpdateImage = -not $BaseOnly -and (Test-Path (Join-Path $Root 'generated\\tu\\ssf2t-guest.stamp'))"));
   CHECK(Has(build, "$TitleUpdateSetting = if ($TitleUpdateImage) { 'ON' } else { 'OFF' }"));
   CHECK(Has(build, "\"-DSSF2T_TITLE_UPDATE_IMAGE=$TitleUpdateSetting\""));
   CHECK(Has(build, "SSF2T_TITLE_UPDATE_IMAGE:STRING=$TitleUpdateSetting"));
   // Only a universal build asks for the Title Update image.
   CHECK(Has(build, "if ($RequireTitleUpdate -and -not $TitleUpdateImage) { throw"));
-  CHECK(Has(Read("tools/package-release.ps1"), "RequireTitleUpdate = $true"));
+  CHECK(Has(Read("tools/package-release.ps1"), "RequireTitleUpdate = -not $BaseOnly"));
   CHECK(Has(Read("tools/package-linux.sh"), "-DSSF2T_TITLE_UPDATE_IMAGE=ON"));
 
   const std::string module = Read("cmake/ssf2t_guest_images.cmake");

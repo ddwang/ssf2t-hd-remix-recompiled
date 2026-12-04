@@ -111,6 +111,15 @@ try {
             Write-Host "  FAIL $case"
             $failures++
         }
+        if ($case -eq 'fresh extraction') {
+            & $ReleaseCheck -Folder $stage -BaseOnly *> $null
+            if ($LASTEXITCODE -eq 0) { throw 'Base preview accepted extra fighter packages' }
+            Remove-Item -LiteralPath (Join-Path $stage 'assets\characters') -Recurse
+            & $ReleaseCheck -Folder $stage -BaseOnly *> $null
+            if ($LASTEXITCODE -ne 0) { throw 'Base preview refused the original roster' }
+            & $ReleaseCheck -Folder $stage -PackageTable $FixtureTable *> $null
+            if ($LASTEXITCODE -eq 0) { throw 'Full package accepted missing fighter packages' }
+        }
     }
 } finally {
     Remove-Item -LiteralPath $StageRoot -Recurse -Force -ErrorAction SilentlyContinue

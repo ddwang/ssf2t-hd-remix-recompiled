@@ -20,6 +20,7 @@ param(
     [switch]$Clean,
     [switch]$Run,
     [switch]$NoRun,  # overrides -Run; building only is the default
+    [switch]$BaseOnly,
     [switch]$RequireTitleUpdate,  # a universal build: fail unless the 0.0.2.3 image is generated too
     [ValidateSet('Debug', 'RelWithDebInfo', 'Release')]
     [string]$Config = 'RelWithDebInfo',
@@ -66,10 +67,11 @@ if (-not (Test-Path $Xexp)) {
 
 # Both recompiled guest images are compiled in; codegen runs here, before CMake and Ninja look at the files, and
 # regenerates only an image that is missing or out of date.
-& $GuestCodegen
+if ($BaseOnly -and $RequireTitleUpdate) { throw 'Choose either -BaseOnly or -RequireTitleUpdate' }
+if ($BaseOnly) { & $GuestCodegen -Variant base } else { & $GuestCodegen }
 if ($LASTEXITCODE) { throw "codegen failed ($LASTEXITCODE)" }
 if (-not (Test-Path (Join-Path $SdkRoot 'lib\cmake\rexglue'))) { throw 'Missing tools\rexglue (run tools\codegen.ps1 first)' }
-$TitleUpdateImage = Test-Path (Join-Path $Root 'generated\tu\ssf2t-guest.stamp')
+$TitleUpdateImage = -not $BaseOnly -and (Test-Path (Join-Path $Root 'generated\tu\ssf2t-guest.stamp'))
 if ($RequireTitleUpdate -and -not $TitleUpdateImage) { throw 'A universal build needs the 0.0.2.3 image: extract default.xexp into game\extracted and run tools\codegen.ps1' }
 $TitleUpdateSetting = if ($TitleUpdateImage) { 'ON' } else { 'OFF' }
 Write-Host "Game versions built in: 0.0.1.3$(if ($TitleUpdateImage) { ', 0.0.2.3' })"
