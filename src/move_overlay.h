@@ -10,11 +10,10 @@
 #include "character/evil_ryu_moves.h"
 #include "character/fighter_identity.h"
 #include "game_files.h"
-#include "guest_memory.h"
 #include "localization/active_language.h"
 #include "localization/game_text.h"
 #include "localization/ui_text.h"
-#include "netplay/fight_snapshot.h"
+#include "online/fight_telemetry.h"
 
 namespace rex::ui {
 class ImGuiDrawer;
@@ -25,7 +24,7 @@ namespace ssf2t {
 
 inline constexpr char kMoveOverlayKey[] = "F5";
 
-// What a fighter is doing, read from its fighter. The offsets are the same in both game images.
+// What a fighter is doing, read from its fighter.
 struct FighterAction {
   int character = -1;
   uint8_t state = 0;
@@ -38,14 +37,6 @@ struct FighterAction {
   uint16_t projectile = 0;
   character::HostMoveKind host_move = character::HostMoveKind::kNone;
 };
-
-inline constexpr uint32_t kActionStateOffset = 0x03;
-inline constexpr uint32_t kActionStepOffset = 0x04;
-inline constexpr uint32_t kActionButtonOffset = 0x186;
-inline constexpr uint32_t kActionStrengthOffset = 0x187;
-inline constexpr uint32_t kActionStanceOffset = 0x188;
-inline constexpr uint32_t kActionAirborneOffset = 0x181;
-inline constexpr uint32_t kActionProjectileOffset = 0x1D4;
 
 inline constexpr uint8_t kStateCrouch = 2;
 inline constexpr uint8_t kStateJump = 4;
@@ -187,21 +178,6 @@ inline std::string MoveLabel(const FighterAction& a) {
     default:
       return {};
   }
-}
-
-template <typename Memory>
-FighterAction ReadFighterAction(const Memory& memory, uint32_t fighter) {
-  FighterAction a;
-  a.character = netplay::FighterCharacter(memory, fighter);
-  a.state = memory.U8(fighter + kActionStateOffset);
-  a.step = memory.U8(fighter + kActionStepOffset);
-  if (a.character >= 0) a.move = memory.U8(fighter + kSpecials[size_t(a.character)].offset);
-  a.button = memory.U8(fighter + kActionButtonOffset);
-  a.strength = memory.U8(fighter + kActionStrengthOffset);
-  a.stance = memory.U8(fighter + kActionStanceOffset);
-  a.airborne = memory.U8(fighter + kActionAirborneOffset);
-  a.projectile = memory.U16(fighter + kActionProjectileOffset);
-  return a;
 }
 
 // Adds the move text under each player name, in the game's own font, and its F5 toggle.

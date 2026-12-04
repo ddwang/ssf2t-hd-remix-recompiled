@@ -3,6 +3,7 @@
 #include <cstring>
 #include <fstream>
 
+#include "localization/baked_texture.h"
 #include "updater/third_party/miniz/miniz.h"
 
 namespace ssf2t {
@@ -13,8 +14,6 @@ constexpr size_t kGlyphsOffset = 0x90;
 constexpr size_t kGlyphBytes = 16;
 constexpr size_t kKerningBytes = 6;
 
-constexpr char kTextureMagic[] = "SG28XT03";
-constexpr size_t kTextureNameOffset = 20;
 constexpr size_t kTextureFieldsBytes = 13;
 
 constexpr char kArchiveMagic[] = "30GF";
@@ -50,16 +49,10 @@ std::optional<GameFont> ParseGameFont(std::span<const uint8_t> rf) {
 }
 
 std::optional<FontTexture> DecodeFontTexture(std::span<const uint8_t> file, std::string_view name) {
-  if (file.size() < kTextureNameOffset || std::memcmp(file.data(), kTextureMagic, sizeof(kTextureMagic) - 1) != 0) {
-    return std::nullopt;
-  }
-  const auto* end = static_cast<const uint8_t*>(
-      std::memchr(file.data() + kTextureNameOffset, '\0', file.size() - kTextureNameOffset));
-  if (!end) return std::nullopt;
-  const std::string_view stored(reinterpret_cast<const char*>(file.data() + kTextureNameOffset),
-                                size_t(end - file.data()) - kTextureNameOffset);
-  if (!stored.ends_with(name)) return std::nullopt;
-  const size_t fields = (size_t(end - file.data()) + 1 + 3) & ~size_t(3);
+  const std::string_view stored = localization::BakedTextureName(file.data(), file.size());
+  if (stored.empty() || !stored.ends_with(name)) return std::nullopt;
+  const size_t end = size_t(stored.data() + stored.size() - reinterpret_cast<const char*>(file.data()));
+  const size_t fields = (end + 1 + 3) & ~size_t(3);
   if (fields + kTextureFieldsBytes > file.size()) return std::nullopt;
   FontTexture texture;
   texture.width = Be16(file.data() + fields + 4);
