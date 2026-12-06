@@ -347,6 +347,9 @@ rexglue_configure_target(ssf2t_hd_remix GPU_PLUGINS xenos)
 target_link_libraries(ssf2t_hd_remix PRIVATE trg::launcher ${SSF2T_ONLINE_LIBS})
 if(WIN32)
     target_link_libraries(ssf2t_hd_remix PRIVATE shcore synchronization dxgi ws2_32)
+    # The manifest already sets requestedExecutionLevel. With lld-link's own UAC fragment as well, some lld versions
+    # merge the two into ms_asmv1:level, and Windows then refuses to start the program (side-by-side error).
+    target_link_options(ssf2t_hd_remix PRIVATE "LINKER:/MANIFESTUAC:NO")
     foreach(_sdk_dll rexruntime rexruntimed rexruntimerd rexgpu-xenos rexgpu-xenosd rexgpu-xenosrd)
         if(EXISTS "${SSF2T_SDK_DIR}/bin/${_sdk_dll}.dll")
             set_property(TARGET ssf2t_hd_remix APPEND PROPERTY LINK_DEPENDS "${SSF2T_SDK_DIR}/bin/${_sdk_dll}.dll")
