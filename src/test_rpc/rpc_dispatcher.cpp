@@ -4,6 +4,7 @@
 
 #include "test_rpc/rpc_dispatcher.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <limits>
@@ -953,6 +954,7 @@ std::optional<std::string> RpcDispatcher::HandleCvarAndMemoryMethod(const RpcReq
     if (ReadUintField(params, "max_lines", max_lines, err) == FieldStatus::kInvalid) {
       return InvalidParams(req, err);
     }
+    max_lines = std::min<uint64_t>(max_lines, 1000);
     JsonWriter writer;
     writer.BeginObject();
     writer.Key("lines");

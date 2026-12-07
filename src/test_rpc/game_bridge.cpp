@@ -15,6 +15,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include <rex/cvar.h>
@@ -66,6 +67,7 @@ enum class SimCommand { kNone = 0, kCapture, kRestore, kChecksum };
 
 struct PendingSimCommand {
   SimCommand kind = SimCommand::kNone;
+  uint64_t generation = 0;  // distinguishes a stale completion from the current requester's
   bool done = false;
   bool ok = false;
   std::vector<uint8_t> capture;
@@ -186,7 +188,17 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   }
 
   void StepFrames(uint32_t count, GameStateSnapshot* out_state) override {
-    step_pending_.store(count, std::memory_order_relaxed);
+    const uint64_t target = step_consumed_.load(std::memory_order_relaxed) + count;
+    step_pending_.fetch_add(count, std::memory_order_relaxed);
+    if (paused_.load(std::memory_order_relaxed)) {
+      // Wait (bounded) for the fight thread to consume these tokens so the returned state is post-step.
+      // Leftover tokens stay queued and keep stepping after this call returns.
+      const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(kCommandTimeoutMs);
+      while (step_consumed_.load(std::memory_order_relaxed) < target &&
+             std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+    }
     if (out_state) *out_state = ReadState();
   }
 
@@ -218,7 +230,10 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   }
 
   bool SetCvar(std::string_view name, std::string_view value, std::string* error) override {
-    rex::cvar::SetFlagByName(std::string(name), std::string(value));
+    if (!rex::cvar::SetFlagByName(std::string(name), std::string(value))) {
+      if (error) *error = "unknown or invalid cvar '" + std::string(name) + "'";
+      return false;
+    }
     if (error) error->clear();
     return true;
   }
@@ -245,8 +260,12 @@ class GameRuntimeBridge final : public IRuntimeBridge {
       if (error) *error = "kernel memory unavailable";
       return false;
     }
-    if (length == 0 || length > (64u * 1024u * 1024u)) {
+    if (length == 0 || length > 65536u) {
       if (error) *error = "length out of range";
+      return false;
+    }
+    if (uint64_t(guest_address) + length > 0xFFFF'FFFFull) {
+      if (error) *error = "address range out of bounds";
       return false;
     }
     out.resize(length);
@@ -316,6 +335,7 @@ class GameRuntimeBridge final : public IRuntimeBridge {
       if (pending == 0) {
         return true;  // freeze: skip the fight step and preserve queued inputs
       }
+      step_consumed_.fetch_add(1, std::memory_order_relaxed);  // this call consumes one step token
     }
 
     WriteInjectedInputs<G>(base);
@@ -332,6 +352,7 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   std::shared_ptr<const AppBridgeCallbacks> callbacks_;
   std::atomic<bool> paused_{false};
   std::atomic<uint32_t> step_pending_{0};
+  std::atomic<uint64_t> step_consumed_{0};
 
   mutable std::mutex input_mutex_;
   InputScriptQueue inputs_;
@@ -339,6 +360,7 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   std::mutex sim_mutex_;
   std::condition_variable sim_cv_;
   PendingSimCommand sim_pending_;
+  uint64_t next_sim_generation_ = 0;  // guarded by sim_mutex_
 
   static void WriteInputWord(uint8_t* base, uint32_t table, uint32_t player, uint16_t word) {
     const uint32_t entry = table + player * netplay::kInputEntryStride;
@@ -397,7 +419,11 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     }
     {
       std::lock_guard lock(sim_mutex_);
-      sim_pending_ = std::move(cmd);
+      // Publish only into an empty slot or our own generation's slot. If the requester timed out and a
+      // newer request was installed meanwhile, drop this stale completion instead of overwriting it.
+      if (sim_pending_.kind == SimCommand::kNone || sim_pending_.generation == cmd.generation) {
+        sim_pending_ = std::move(cmd);
+      }
     }
     sim_cv_.notify_all();
   }
@@ -405,6 +431,7 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   template <typename OnResult>
   bool RequestSimCommand(SimCommand kind, std::shared_ptr<const std::vector<uint8_t>> payload, OnResult on_result,
                          std::string* error) {
+    uint64_t generation = 0;
     {
       std::lock_guard lock(sim_mutex_);
       if (sim_pending_.kind != SimCommand::kNone && !sim_pending_.done) {
@@ -413,6 +440,8 @@ class GameRuntimeBridge final : public IRuntimeBridge {
       }
       sim_pending_ = PendingSimCommand{};
       sim_pending_.kind = kind;
+      sim_pending_.generation = ++next_sim_generation_;
+      generation = sim_pending_.generation;
       sim_pending_.restore = std::move(payload);
     }
 
@@ -420,8 +449,10 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     {
       std::unique_lock lock(sim_mutex_);
       if (!sim_cv_.wait_for(lock, std::chrono::milliseconds(kCommandTimeoutMs),
-                            [this] { return sim_pending_.done; })) {
-        sim_pending_ = PendingSimCommand{};
+                            [this, generation] { return sim_pending_.done && sim_pending_.generation == generation; })) {
+        if (sim_pending_.generation == generation) {
+          sim_pending_ = PendingSimCommand{};
+        }
         if (error) *error = "no active fight";
         return false;
       }
@@ -443,21 +474,23 @@ class GameRuntimeBridge final : public IRuntimeBridge {
 
 namespace {
 std::mutex g_lifecycle_mutex;
-std::atomic<GameRuntimeBridge*> g_bridge{nullptr};
-std::atomic<RpcDispatcher*> g_dispatcher{nullptr};
+// Shared ownership so a guest-thread hook that already loaded a bridge/dispatcher
+// keeps it alive across StopGameTestRpc instead of dereferencing freed memory.
+std::atomic<std::shared_ptr<GameRuntimeBridge>> g_bridge;
+std::atomic<std::shared_ptr<RpcDispatcher>> g_dispatcher;
 LoopbackServer* g_server = nullptr;  // guarded by g_lifecycle_mutex
 }  // namespace
 
 template <typename G>
 bool OnGameFightStep(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls) {
-  GameRuntimeBridge* bridge = g_bridge.load();
+  auto bridge = g_bridge.load();
   if (!bridge) return false;
   return bridge->OnFightStep<G>(ctx, base, calls);
 }
 
 void OnGameFramePump() {
-  RpcDispatcher* dispatcher = g_dispatcher.load();
-  GameRuntimeBridge* bridge = g_bridge.load();
+  auto dispatcher = g_dispatcher.load();
+  auto bridge = g_bridge.load();
   if (!dispatcher || !bridge) return;
   dispatcher->OnFrameTick(bridge->ReadState());
 }
@@ -470,16 +503,16 @@ void StartGameTestRpc(AppBridgeCallbacks callbacks) {
   if (port < 0 && port_file.empty()) return;
 
   if (g_server && g_server->IsRunning()) {
-    if (GameRuntimeBridge* bridge = g_bridge.load()) {
+    if (auto bridge = g_bridge.load()) {
       bridge->SetCallbacks(std::move(callbacks));
     }
     return;
   }
 
-  auto bridge = std::make_unique<GameRuntimeBridge>(std::move(callbacks));
+  auto bridge = std::make_shared<GameRuntimeBridge>(std::move(callbacks));
   RpcDispatcherConfig dispatcher_config;
   dispatcher_config.auth_token = REXCVAR_GET(test_rpc_token);
-  auto dispatcher = std::make_unique<RpcDispatcher>(*bridge, dispatcher_config);
+  auto dispatcher = std::make_shared<RpcDispatcher>(*bridge, dispatcher_config);
   auto server = std::make_unique<LoopbackServer>();
 
   LoopbackServerConfig server_config;
@@ -496,15 +529,15 @@ void StartGameTestRpc(AppBridgeCallbacks callbacks) {
 
   const uint16_t bound_port = server->BoundPort();
   g_server = server.release();
-  g_dispatcher.store(dispatcher.release());
-  g_bridge.store(bridge.release());
+  g_dispatcher.store(dispatcher);
+  g_bridge.store(bridge);
   REXLOG_INFO("Test RPC server listening on 127.0.0.1:{}", bound_port);
 }
 
 void StopGameTestRpc() {
   std::lock_guard lock(g_lifecycle_mutex);
   // Wake any wait_until call BEFORE joining the LoopbackServer thread so Stop() never hangs.
-  if (RpcDispatcher* disp = g_dispatcher.load()) {
+  if (auto disp = g_dispatcher.load()) {
     disp->CancelWaiters();
   }
   if (g_server) {
@@ -512,10 +545,9 @@ void StopGameTestRpc() {
     delete g_server;
     g_server = nullptr;
   }
-  RpcDispatcher* disp = g_dispatcher.exchange(nullptr);
-  GameRuntimeBridge* bridge = g_bridge.exchange(nullptr);
-  delete disp;
-  delete bridge;
+  // Drop the global references; objects delete when in-flight guest-thread hooks release their copies.
+  g_dispatcher.exchange(nullptr);
+  g_bridge.exchange(nullptr);
 }
 
 template bool OnGameFightStep<netplay::Base013Netplay>(PPCContext&, uint8_t*, const netplay::GuestCalls&);

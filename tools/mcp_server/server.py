@@ -105,19 +105,28 @@ class McpServer:
         """
         inp = stdin if stdin is not None else sys.stdin
         out = stdout if stdout is not None else sys.stdout
-        for line in inp:
-            line = line.strip()
-            if not line:
-                continue
-            try:
-                msg = json.loads(line)
-            except ValueError as exc:
-                response = self._error(None, -32700, f"parse error: {exc}")
-            else:
-                response = self.handle_message(msg)
-            if response is not None:
-                out.write(json.dumps(response) + "\n")
-                out.flush()
+        try:
+            for line in inp:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    msg = json.loads(line)
+                except ValueError as exc:
+                    response = self._error(None, -32700, f"parse error: {exc}")
+                else:
+                    response = self.handle_message(msg)
+                if response is not None:
+                    out.write(json.dumps(response) + "\n")
+                    out.flush()
+        finally:
+            # Stop launched game children so they are not orphaned when this server exits.
+            stop_all = getattr(self._manager, "stop_all", None)
+            if callable(stop_all):
+                try:
+                    stop_all()
+                except Exception:
+                    pass
 
 
 def main() -> None:

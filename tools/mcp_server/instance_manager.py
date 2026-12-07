@@ -206,11 +206,12 @@ class InstanceManager:
         name: str,
         method: str,
         params: dict | list | None = None,
+        timeout: float | None = None,
     ) -> Any:
         instance = self.get(name)
         if instance.client is None:
             raise RuntimeError(f"instance {name!r} has no RPC client")
-        return instance.client.call(method, params=params)
+        return instance.client.call(method, params=params, timeout=timeout)
 
     def list_instances(self) -> list[dict[str, Any]]:
         with self._lock:

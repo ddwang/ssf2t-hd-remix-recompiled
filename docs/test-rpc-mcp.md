@@ -89,7 +89,7 @@ bounds.
 | `set_cvar` | `name`, `value` | `{name, value}` |
 | `list_cvars` | `prefix` | `{cvars[]}` |
 | `read_guest_memory` | `address` (<2^32), `length` (1–65536) | `{address, length, hex}` |
-| `get_recent_logs` | `max_lines` | `{lines[]}` |
+| `get_recent_logs` | `max_lines` (clamped to 1000) | `{lines[]}` |
 | `capture_frame` | optional `crop {x,y,width,height}`, `output_path`, `include_base64` | `{width, height, bytes, png_base64?}` |
 | `launcher_play` | – | `{triggered}` |
 | `request_quit` | – | `{quitting}` (game exits) |

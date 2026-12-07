@@ -306,10 +306,14 @@ def _tool_tail_logs(manager: Any, args: dict) -> list[dict]:
     return _json_result({"instance": name, "lines": list(lines)})
 
 
-def _rpc_forwarder(method: str, keys: tuple[str, ...] = ()):
+def _rpc_forwarder(method: str, keys: tuple[str, ...] = (), timeout_key: str | None = None):
     def _handler(manager: Any, args: dict) -> list[dict]:
         params = _pass_params(args, keys) if keys else None
-        return _json_result(manager.call(_instance(args), method, params))
+        timeout = None
+        if timeout_key is not None and timeout_key in args:
+            # The server blocks up to timeout_ms; give the client socket that long plus a grace margin.
+            timeout = float(args[timeout_key]) / 1000.0 + 5.0
+        return _json_result(manager.call(_instance(args), method, params, timeout=timeout))
 
     return _handler
 
@@ -456,6 +460,7 @@ _HANDLERS: dict[str, Any] = {
     "game_wait_until": _rpc_forwarder(
         "wait_until",
         ("screen", "fight_active", "modal_open", "min_frame", "side", "move_label", "min_round_wins", "timeout_ms"),
+        timeout_key="timeout_ms",
     ),
     "game_get_events": _rpc_forwarder("get_events", ("since_seq", "max_count")),
     "game_send_inputs": _tool_send_inputs,

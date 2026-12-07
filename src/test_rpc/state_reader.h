@@ -63,6 +63,7 @@ GameStateSnapshot ReadGameState(const Memory& mem, const HostStateContext& host)
 
   GameStateSnapshot out;
   out.guest = Traits::kKind;
+  out.fighters[1].facing_right = false;  // P2 default; the started-fighter path below overrides both sides
   out.paused = host.paused;
   out.overlays = host.overlays;
   out.netplay = host.netplay;
