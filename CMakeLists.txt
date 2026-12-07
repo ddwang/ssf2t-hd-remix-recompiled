@@ -6,6 +6,8 @@ project(ssf2t_hd_remix VERSION 0.4.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+option(SSF2T_ENABLE_TEST_RPC "Build dev-only loopback Test RPC automation server (must stay OFF in release)" OFF)
+
 # Platform-specific location for the pinned SDK.
 if(WIN32)
     set(SSF2T_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/rexglue/win-amd64")
@@ -477,6 +479,22 @@ target_compile_definitions(ssf2t_hd_remix PRIVATE
     SSF2T_PORT_VERSION="${PROJECT_VERSION}"
     SSF2T_TRG_VERSION="${SSF2T_TRG_VERSION}"
     SSF2T_BUILD_CONFIG="$<CONFIG>")
+
+# Dev-only loopback Test RPC automation server. Off by default; release builds compile and link none of it.
+if(SSF2T_ENABLE_TEST_RPC)
+    target_sources(ssf2t_hd_remix PRIVATE
+        src/test_rpc/event_bus.cpp
+        src/test_rpc/frame_capture.cpp
+        src/test_rpc/game_bridge.cpp
+        src/test_rpc/input_script.cpp
+        src/test_rpc/json_writer.cpp
+        src/test_rpc/loopback_server.cpp
+        src/test_rpc/png_encoder.cpp
+        src/test_rpc/rpc_dispatcher.cpp
+        src/test_rpc/snapshot_store.cpp
+        src/test_rpc/state_reader.cpp)
+    target_compile_definitions(ssf2t_hd_remix PRIVATE SSF2T_ENABLE_TEST_RPC=1)
+endif()
 
 # Headless regression tests of the patched runtime, not part of the default build (tools/test.ps1):
 #   cmake --build <dir> --target ssf2t_runtime_tests

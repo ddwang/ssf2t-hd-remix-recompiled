@@ -38,6 +38,9 @@
 #include "player_match_guest.h"
 #include "player_match_net.h"
 #include "title_update_image.h"
+#ifdef SSF2T_ENABLE_TEST_RPC
+#include "test_rpc/game_bridge.h"
+#endif
 
 REXCVAR_DEFINE_BOOL(ssf2t_netplay_determinism_test, false, "SSF2T",
                     "Developer: replays offline fight frames and logs determinism checks");
@@ -1025,6 +1028,9 @@ class FightRuntime {
 
 template <typename G>
 void FightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
+#ifdef SSF2T_ENABLE_TEST_RPC
+  if (ssf2t::test_rpc::OnGameFightStep<G>(ctx, base, calls)) return;
+#endif
   if (np::InRollbackFrame()) {
     calls.step(ctx, base);
     return;
@@ -1075,6 +1081,9 @@ void NetActiveQuery(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
 void FramePump(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
   ++np::g_frame_pump_depth;
   original(ctx, base);
+#ifdef SSF2T_ENABLE_TEST_RPC
+  ssf2t::test_rpc::OnGameFramePump();
+#endif
   --np::g_frame_pump_depth;
 }
 
