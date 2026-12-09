@@ -482,6 +482,9 @@ target_compile_definitions(ssf2t_hd_remix PRIVATE
 
 # Dev-only loopback Test RPC automation server. Off by default; release builds compile and link none of it.
 if(SSF2T_ENABLE_TEST_RPC)
+    if(NOT WIN32)
+        message(FATAL_ERROR "SSF2T_ENABLE_TEST_RPC is Windows-only developer tooling")
+    endif()
     target_sources(ssf2t_hd_remix PRIVATE
         src/test_rpc/event_bus.cpp
         src/test_rpc/frame_capture.cpp

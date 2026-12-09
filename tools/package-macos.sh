@@ -3,8 +3,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 build="$root/out/build/mac-arm64-release"
-if grep -qF "SSF2T_ENABLE_TEST_RPC:BOOL=ON" "$build/CMakeCache.txt"; then
-  echo "$build has the developer Test RPC server enabled" >&2
+if ! grep -qxF "SSF2T_ENABLE_TEST_RPC:BOOL=OFF" "$build/CMakeCache.txt"; then
+  echo "$build does not have the developer Test RPC server turned off" >&2
   exit 1
 fi
 bundle="$build/SSF2T HD Remix.app"
