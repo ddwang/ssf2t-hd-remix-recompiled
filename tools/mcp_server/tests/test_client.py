@@ -270,7 +270,8 @@ class TestInstanceManager(unittest.TestCase):
             work = Path(tmp) / "instances"
             mgr = InstanceManager(work_dir=work)
             cfg = LaunchConfig(executable=sys.executable, startup_timeout=1.0)
-            for bad in ("../escape", "..", ".", "...", "a/b", "a\\b", "C:\\evil", "/abs", "", "x" * 65, "a b"):
+            for bad in ("../escape", "..", ".", "...", "a/b", "a\\b", "C:\\evil", "/abs", "", "x" * 65, "a b",
+                        "a.", "NUL", "con", "com1.txt", "LPT9"):
                 with self.subTest(name=bad):
                     with self.assertRaises(ValueError):
                         mgr.launch(bad, cfg)

@@ -311,7 +311,10 @@ class TestMcpServerRobustness(unittest.TestCase):
         srv.handle_message(_tool_call(2, "game_wait_until", {"screen": "fight_active", "timeout_ms": 30000}))
         srv.handle_message(_tool_call(3, "game_step_frames", {"count": 3600}))
         srv.handle_message(_tool_call(4, "game_get_state", {}))
-        (m1, t1), (m2, t2), (m3, t3), (m4, t4) = mgr.timeouts
+        # The server caps waits and rejects longer steps, so the socket never waits longer than a 3600-frame step.
+        srv.handle_message(_tool_call(5, "game_wait_until", {"screen": "fight_active", "timeout_ms": 1e12}))
+        srv.handle_message(_tool_call(6, "game_wait_until", {"screen": "fight_active", "timeout_ms": "inf"}))
+        (m1, t1), (m2, t2), (m3, t3), (m4, t4), (_, t5), (_, t6) = mgr.timeouts
         self.assertEqual((m1, m2, m3, m4), ("wait_until", "wait_until", "step_frames", "get_state"))
         # Server default wait is 5000 ms; the socket must outlive it by a grace margin.
         assert t1 is not None and t2 is not None and t3 is not None
@@ -320,6 +323,8 @@ class TestMcpServerRobustness(unittest.TestCase):
         # step_frames: server waits up to 2000 ms + 34 ms per frame.
         self.assertGreaterEqual(t3, (2000 + 3600 * 34) / 1000.0 + 2.0)
         self.assertIsNone(t4)
+        self.assertEqual(t5, t3)
+        self.assertEqual(t6, t3)
 
     def test_launch_rejects_traversal_instance_name_as_tool_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

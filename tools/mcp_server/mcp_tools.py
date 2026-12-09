@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,8 @@ DEFAULT_INSTANCE = "default"
 _WAIT_UNTIL_DEFAULT_MS = 5000  # kDefaultWaitTimeoutMs
 _STEP_FRAMES_BASE_MS = 2000  # step_frames waits up to base + count * per-frame
 _STEP_FRAMES_PER_FRAME_MS = 34
+# The longest any call blocks server-side: step_frames at its 3600-frame limit (wait_until stops at 60000 ms).
+_MAX_SERVER_BLOCK_MS = _STEP_FRAMES_BASE_MS + 3600 * _STEP_FRAMES_PER_FRAME_MS
 # Extra socket time on top of a server-side deadline so the server's own
 # "timed out" reply arrives before the client gives up.
 _SOCKET_GRACE_S = 2.0
@@ -35,6 +38,8 @@ _SOCKET_GRACE_S = 2.0
 
 def _blocking_timeout(server_ms: float) -> float:
     """Socket timeout (s) for an RPC that may block server-side for ``server_ms``."""
+    if not math.isfinite(server_ms) or server_ms > _MAX_SERVER_BLOCK_MS:
+        server_ms = _MAX_SERVER_BLOCK_MS
     return max(DEFAULT_TIMEOUT, server_ms / 1000.0 + _SOCKET_GRACE_S)
 
 

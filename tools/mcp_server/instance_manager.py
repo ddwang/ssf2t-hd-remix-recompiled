@@ -27,19 +27,24 @@ __all__ = ["LaunchConfig", "ManagedInstance", "InstanceManager"]
 # Windows: create the child without a console window (no-op elsewhere).
 _CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
 
-# Instance names become a directory under work_dir, so keep them to one plain path segment.
+# Instance names become a directory under work_dir, so keep them to one plain path segment. Windows drops a
+# trailing dot (aliasing "a." with "a") and opens a device for a name like NUL or com1.txt.
 _INSTANCE_NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
+_WINDOWS_DEVICE_NAMES = frozenset(
+    ["CON", "PRN", "AUX", "NUL"] + [f"{kind}{n}" for kind in ("COM", "LPT") for n in range(1, 10)]
+)
 
 
 def _validate_instance_name(name: str) -> None:
     if (
         not isinstance(name, str)
         or not _INSTANCE_NAME_RE.fullmatch(name)
-        or name.strip(".") == ""
+        or name.endswith(".")
+        or name.split(".")[0].upper() in _WINDOWS_DEVICE_NAMES
     ):
         raise ValueError(
-            f"invalid instance name {name!r}: use 1-64 characters from A-Z, a-z, 0-9, '.', '_', '-' "
-            "(not only dots)"
+            f"invalid instance name {name!r}: use 1-64 characters from A-Z, a-z, 0-9, '.', '_', '-', "
+            "not ending in '.' and not a Windows device name such as NUL or COM1"
         )
 
 
