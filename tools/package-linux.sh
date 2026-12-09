@@ -151,7 +151,7 @@ holds_built_libraries() {  # dir
 echo "== Build ($PRESET)"
 BIN="$WORK/out/build/$PRESET"
 [ "$CLEAN" = 1 ] && rm -rf "$BIN"
-(cd "$WORK" && cmake --preset "$PRESET" -DSSF2T_TITLE_UPDATE_IMAGE=ON >/dev/null && cmake --build --preset "$PRESET")
+(cd "$WORK" && cmake --preset "$PRESET" -DSSF2T_TITLE_UPDATE_IMAGE=ON -DSSF2T_ENABLE_TEST_RPC=OFF >/dev/null && cmake --build --preset "$PRESET")
 for f in $BIN_NAME librexruntime.so librexgpu-xenos.so $BIN_NAME.toml assets/launcher/header-art.png assets/launcher/sponsor-heart.png; do
   [ -f "$BIN/$f" ] || fail "build output is missing $f"
 done

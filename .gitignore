@@ -11,6 +11,8 @@
 # Player data created when the program runs from a source folder
 user_data/
 user_data.migrating/
+# Test RPC MCP server instances (tools/mcp_server)
+/instances/
 
 # Downloaded ReXGlue SDK
 /tools/rexglue/
