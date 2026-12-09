@@ -26,6 +26,13 @@ void CloseSocket(SocketHandle socket_handle) { online::net::CloseSocket(socket_h
 
 constexpr int kPollSliceMs = 50;
 
+// A peer that disconnected mid-reply must not raise SIGPIPE: Linux takes a send flag, macOS a socket option.
+#if defined(MSG_NOSIGNAL)
+constexpr int kSendFlags = MSG_NOSIGNAL;
+#else
+constexpr int kSendFlags = 0;
+#endif
+
 // Returns >0 if readable, 0 on timeout, <0 on error (retrying EINTR internally on POSIX).
 int PollReadable(SocketHandle fd, int timeout_ms) {
   pollfd pfd{};
@@ -53,7 +60,6 @@ bool LoopbackServer::Start(const LoopbackServerConfig& config, LineHandler handl
     return false;
   }
 
-  config_ = config;
   handler_ = std::move(handler);
   stop_requested_.store(false);
   bound_port_.store(0);
@@ -73,8 +79,13 @@ bool LoopbackServer::Start(const LoopbackServerConfig& config, LineHandler handl
     return fail("socket() failed");
   }
 
-  const int reuse = 1;
-  ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&reuse), sizeof(reuse));
+  // Windows SO_REUSEADDR would let another socket bind the same port; claim it exclusively there instead.
+  const int on = 1;
+#if defined(_WIN32)
+  ::setsockopt(fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, reinterpret_cast<const char*>(&on), sizeof(on));
+#else
+  ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, sizeof(on));
+#endif
 
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
@@ -104,6 +115,8 @@ bool LoopbackServer::Start(const LoopbackServerConfig& config, LineHandler handl
     }
   }
 
+  // Only a started server owns config_.port_file, so a failed Start never removes another instance's file in Stop.
+  config_ = config;
   listen_socket_ = static_cast<intptr_t>(fd);
   running_.store(true);
   thread_ = std::thread(&LoopbackServer::RunLoop, this);
@@ -121,6 +134,7 @@ void LoopbackServer::Stop() {
   if (!config_.port_file.empty()) {
     std::error_code ec;
     std::filesystem::remove(config_.port_file, ec);
+    config_.port_file.clear();
   }
 }
 
@@ -152,15 +166,20 @@ void LoopbackServer::RunLoop() {
 void LoopbackServer::HandleClient(intptr_t client_socket) {
   const SocketHandle client = static_cast<SocketHandle>(client_socket);
 
+  // Reads only follow a readable poll; the send timeout keeps a client that stopped reading from blocking Stop().
   const int timeout_ms = config_.io_timeout_ms > 0 ? config_.io_timeout_ms : 1;
 #if defined(_WIN32)
-  const DWORD recv_timeout = static_cast<DWORD>(timeout_ms);
-  ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&recv_timeout), sizeof(recv_timeout));
+  const DWORD send_timeout = static_cast<DWORD>(timeout_ms);
+  ::setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&send_timeout), sizeof(send_timeout));
 #else
-  timeval recv_timeout{};
-  recv_timeout.tv_sec = timeout_ms / 1000;
-  recv_timeout.tv_usec = static_cast<long>((timeout_ms % 1000) * 1000);
-  ::setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &recv_timeout, sizeof(recv_timeout));
+  timeval send_timeout{};
+  send_timeout.tv_sec = timeout_ms / 1000;
+  send_timeout.tv_usec = static_cast<long>((timeout_ms % 1000) * 1000);
+  ::setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &send_timeout, sizeof(send_timeout));
+#if defined(SO_NOSIGPIPE)
+  const int on = 1;
+  ::setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
+#endif
 #endif
 
   std::string buffer;
@@ -218,7 +237,11 @@ void LoopbackServer::HandleClient(intptr_t client_socket) {
       reply.push_back('\n');
       size_t sent = 0;
       while (sent < reply.size()) {
-        const auto written = ::send(client, reply.data() + sent, static_cast<int>(reply.size() - sent), 0);
+        const auto written =
+            ::send(client, reply.data() + sent, static_cast<int>(reply.size() - sent), kSendFlags);
+#if !defined(_WIN32)
+        if (written < 0 && errno == EINTR) continue;
+#endif
         if (written <= 0) return;
         sent += static_cast<size_t>(written);
       }

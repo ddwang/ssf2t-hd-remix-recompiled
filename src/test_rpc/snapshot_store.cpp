@@ -168,19 +168,19 @@ std::shared_ptr<const StoredSnapshot> SnapshotStore::LoadFromFile(const std::fil
                                                                   std::string* error) {
   std::ifstream in(path, std::ios::binary | std::ios::ate);
   if (!in) {
-    SetError(error, "cannot open snapshot file '" + path.string() + "'");
+    SetError(error, "cannot open snapshot file '" + Utf8(path) + "'");
     return nullptr;
   }
   const std::streamoff end_pos = in.tellg();
   if (end_pos < static_cast<std::streamoff>(kSnapshotHeaderBytes)) {
-    SetError(error, end_pos < 0 ? "cannot determine size of snapshot file '" + path.string() + "'"
+    SetError(error, end_pos < 0 ? "cannot determine size of snapshot file '" + Utf8(path) + "'"
                                 : "snapshot file too small to contain a 16-byte header");
     return nullptr;
   }
   in.seekg(0, std::ios::beg);
   uint8_t header[kSnapshotHeaderBytes];
   if (!in.read(reinterpret_cast<char*>(header), static_cast<std::streamsize>(kSnapshotHeaderBytes))) {
-    SetError(error, "failed reading snapshot header '" + path.string() + "'");
+    SetError(error, "failed reading snapshot header '" + Utf8(path) + "'");
     return nullptr;
   }
 
@@ -191,7 +191,7 @@ std::shared_ptr<const StoredSnapshot> SnapshotStore::LoadFromFile(const std::fil
   std::vector<uint8_t> blob(stored->info.payload_bytes);
   if (!blob.empty() &&
       !in.read(reinterpret_cast<char*>(blob.data()), static_cast<std::streamsize>(blob.size()))) {
-    SetError(error, "failed reading snapshot file '" + path.string() + "'");
+    SetError(error, "failed reading snapshot file '" + Utf8(path) + "'");
     return nullptr;
   }
   stored->blob = std::make_shared<const std::vector<uint8_t>>(std::move(blob));

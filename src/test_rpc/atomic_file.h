@@ -8,25 +8,33 @@
 
 namespace ssf2t::test_rpc {
 
-// Atomically writes up to two contiguous buffers (`part1`, optional `part2`) to `path` via a sibling
-// `.tmp` file + rename (with Windows overwrite fallback). Creates parent directories if needed.
+// The path as UTF-8 for messages; path::string() throws on Windows for characters outside the ANSI code page.
+inline std::string Utf8(const std::filesystem::path& path) {
+  const std::u8string text = path.u8string();
+  return std::string(text.begin(), text.end());
+}
+
+// Atomically writes up to two contiguous buffers (`part1`, optional `part2`) to `path` via a sibling `.tmp` file and a
+// rename, which replaces an existing file on every platform. Creates parent directories if needed. Never throws.
 inline bool WriteFileAtomic(const std::filesystem::path& path, const void* part1, size_t size1,
                             const void* part2 = nullptr, size_t size2 = 0, std::string* error = nullptr) {
   namespace fs = std::filesystem;
   std::error_code ec;
   if (const fs::path parent = path.parent_path(); !parent.empty()) {
     fs::create_directories(parent, ec);
-    if (ec && !fs::is_directory(parent)) {
-      if (error != nullptr) *error = "cannot create directory '" + parent.string() + "': " + ec.message();
+    std::error_code dir_ec;
+    if (ec && !fs::is_directory(parent, dir_ec)) {
+      if (error != nullptr) *error = "cannot create directory '" + Utf8(parent) + "': " + ec.message();
       return false;
     }
   }
 
-  const fs::path temp_path = path.string() + ".tmp";
+  fs::path temp_path = path;  // appended on the path itself: narrowing a non-ANSI Windows path would throw
+  temp_path += ".tmp";
   {
     std::ofstream out(temp_path, std::ios::binary | std::ios::trunc);
     if (!out) {
-      if (error != nullptr) *error = "cannot open temp file '" + temp_path.string() + "'";
+      if (error != nullptr) *error = "cannot open temp file '" + Utf8(temp_path) + "'";
       return false;
     }
     if (part1 != nullptr && size1 > 0) {
@@ -37,7 +45,7 @@ inline bool WriteFileAtomic(const std::filesystem::path& path, const void* part1
     }
     out.close();
     if (!out) {
-      if (error != nullptr) *error = "failed writing temp file '" + temp_path.string() + "'";
+      if (error != nullptr) *error = "failed writing temp file '" + Utf8(temp_path) + "'";
       std::error_code rm_ec;
       fs::remove(temp_path, rm_ec);
       return false;
@@ -47,14 +55,7 @@ inline bool WriteFileAtomic(const std::filesystem::path& path, const void* part1
   ec.clear();
   fs::rename(temp_path, path, ec);
   if (ec) {
-    // Windows rename fails when the destination already exists: remove target and retry once.
-    std::error_code rm_ec;
-    fs::remove(path, rm_ec);
-    ec.clear();
-    fs::rename(temp_path, path, ec);
-  }
-  if (ec) {
-    if (error != nullptr) *error = "failed renaming file '" + path.string() + "': " + ec.message();
+    if (error != nullptr) *error = "failed renaming file '" + Utf8(path) + "': " + ec.message();
     std::error_code rm_ec;
     fs::remove(temp_path, rm_ec);
     return false;

@@ -125,6 +125,10 @@ bool CaptureNativeWindowClientArea(void* native_window_handle, FrameImage& out, 
   header.biBitCount = 32;
   header.biCompression = BI_RGB;
 
+  // GetDIBits requires the bitmap not to be selected into a device context.
+  SelectObject(gdi.memory_dc, gdi.original_bitmap);
+  gdi.original_bitmap = nullptr;
+
   std::vector<uint8_t> pixels(static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
   const int scanlines =
       GetDIBits(gdi.memory_dc, gdi.bitmap, 0, static_cast<UINT>(height), pixels.data(), &bitmap_info, DIB_RGB_COLORS);
