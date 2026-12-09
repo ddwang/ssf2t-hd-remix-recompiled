@@ -17,11 +17,25 @@ from pathlib import Path
 from typing import Any
 
 from .instance_manager import LaunchConfig
+from .rpc_client import DEFAULT_TIMEOUT
 from .visual_diff import compare_png_bytes
 
 __all__ = ["TOOLS", "dispatch_tool"]
 
 DEFAULT_INSTANCE = "default"
+
+# Server-side blocking budgets (src/test_rpc/rpc_dispatcher.cpp, game_bridge.cpp).
+_WAIT_UNTIL_DEFAULT_MS = 5000  # kDefaultWaitTimeoutMs
+_STEP_FRAMES_BASE_MS = 2000  # step_frames waits up to base + count * per-frame
+_STEP_FRAMES_PER_FRAME_MS = 34
+# Extra socket time on top of a server-side deadline so the server's own
+# "timed out" reply arrives before the client gives up.
+_SOCKET_GRACE_S = 2.0
+
+
+def _blocking_timeout(server_ms: float) -> float:
+    """Socket timeout (s) for an RPC that may block server-side for ``server_ms``."""
+    return max(DEFAULT_TIMEOUT, server_ms / 1000.0 + _SOCKET_GRACE_S)
 
 
 # --------------------------------------------------------------------------
@@ -86,7 +100,7 @@ TOOLS: list[dict] = [
             "side": {"type": "integer", "description": "Player side 0 or 1."},
             "move_label": {"type": "string", "description": "Expected move label, e.g. 'Hadoken'."},
             "min_round_wins": {"type": "integer", "description": "Wait until side's round_wins >= this value."},
-            "timeout_ms": {"type": "integer", "description": "Maximum time to wait in milliseconds."},
+            "timeout_ms": {"type": "integer", "description": "Maximum time to wait in milliseconds (default: 5000, max: 60000)."},
         },
     ),
     _tool(
@@ -108,6 +122,14 @@ TOOLS: list[dict] = [
             "steps": {
                 "type": "array",
                 "description": "Timeline of {tokens: ['F','HP'], frames: 2} or {word: 0x0048, frames: 2}.",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "tokens": {"type": "array", "items": {"type": "string"}, "description": "Button/direction tokens held together."},
+                        "word": {"type": "integer", "description": "Raw 16-bit input word (used when 'tokens' is absent)."},
+                        "frames": {"type": "integer", "description": "Frames to hold this step (default: 1)."},
+                    },
+                },
             },
             "buttons": {"type": "array", "items": {"type": "string"}, "description": "Shorthand single-step token list, e.g. ['D','LP']."},
             "hold_frames": {"type": "integer", "description": "Frames for shorthand 'buttons' (default: 1)."},
@@ -131,36 +153,40 @@ TOOLS: list[dict] = [
         ["macro"],
     ),
     _tool(
-        "game_send_ui_key",
-        "Send a UI key press (used on menus and title screens).",
+        "game_clear_inputs",
+        "Clear any queued or held inputs for an instance.",
         {
             "instance": _INSTANCE_PROP,
-            "key": {"type": "string", "description": "Key name, e.g. 'start', 'up', 'a'."},
-            "hold_frames": {"type": "integer", "description": "Frames to hold the key (default: 1)."},
+            "side": {"type": "integer", "description": "Player side 0 or 1, or -1 for both (default: -1)."},
         },
-        ["key"],
     ),
-    _tool("game_clear_inputs", "Clear any queued or held inputs for an instance.", {"instance": _INSTANCE_PROP}),
     # -- paused stepping -------------------------------------------------------
     _tool("game_pause", "Pause the game loop.", {"instance": _INSTANCE_PROP}),
     _tool("game_resume", "Resume a paused game loop.", {"instance": _INSTANCE_PROP}),
     _tool(
         "game_step_frames",
         "Advance the paused game by a number of frames.",
-        {"instance": _INSTANCE_PROP, "count": {"type": "integer", "description": "Frames to advance (default: 1)."}},
+        {"instance": _INSTANCE_PROP, "count": {"type": "integer", "description": "Frames to advance, 1-3600 (default: 1)."}},
     ),
     # -- save states -----------------------------------------------------------
     _tool(
         "game_save_snapshot",
         "Save a named snapshot of the current game state.",
-        {"instance": _INSTANCE_PROP, "name": {"type": "string", "description": "Snapshot name."}},
+        {
+            "instance": _INSTANCE_PROP,
+            "name": {"type": "string", "description": "Snapshot name."},
+            "path": {"type": "string", "description": "Optional file path to also write the snapshot to."},
+        },
         ["name"],
     ),
     _tool(
         "game_load_snapshot",
-        "Restore a previously saved named snapshot.",
-        {"instance": _INSTANCE_PROP, "name": {"type": "string", "description": "Snapshot name."}},
-        ["name"],
+        "Restore a snapshot by name (in-memory store) or from a snapshot file path; one of 'name' or 'path' is required.",
+        {
+            "instance": _INSTANCE_PROP,
+            "name": {"type": "string", "description": "Snapshot name."},
+            "path": {"type": "string", "description": "Snapshot file path (takes precedence over 'name')."},
+        },
     ),
     _tool("game_list_snapshots", "List all saved snapshots for an instance.", {"instance": _INSTANCE_PROP}),
     # -- cvars / memory ---------------------------------------------------------
@@ -205,6 +231,7 @@ TOOLS: list[dict] = [
                     "width": {"type": "integer"},
                     "height": {"type": "integer"},
                 },
+                "required": ["x", "y", "width", "height"],
             },
         },
     ),
@@ -306,13 +333,21 @@ def _tool_tail_logs(manager: Any, args: dict) -> list[dict]:
     return _json_result({"instance": name, "lines": list(lines)})
 
 
-def _rpc_forwarder(method: str, keys: tuple[str, ...] = (), timeout_key: str | None = None):
+def _rpc_forwarder(
+    method: str,
+    keys: tuple[str, ...] = (),
+    timeout_key: str | None = None,
+    default_timeout_ms: float | None = None,
+):
     def _handler(manager: Any, args: dict) -> list[dict]:
         params = _pass_params(args, keys) if keys else None
         timeout = None
-        if timeout_key is not None and timeout_key in args:
-            # The server blocks up to timeout_ms; give the client socket that long plus a grace margin.
-            timeout = float(args[timeout_key]) / 1000.0 + 5.0
+        if timeout_key is not None:
+            # The server blocks up to timeout_ms (or its own default when omitted);
+            # give the client socket that long plus a grace margin.
+            server_ms = float(args[timeout_key]) if timeout_key in args else default_timeout_ms
+            if server_ms is not None:
+                timeout = _blocking_timeout(server_ms)
         return _json_result(manager.call(_instance(args), method, params, timeout=timeout))
 
     return _handler
@@ -349,19 +384,11 @@ def _tool_send_macro(manager: Any, args: dict) -> list[dict]:
     return _json_result(manager.call(_instance(args), "send_macro", params))
 
 
-def _tool_send_ui_key(manager: Any, args: dict) -> list[dict]:
-    key = args.get("key")
-    if not key:
-        raise ValueError("game_send_ui_key requires 'key'")
-    params = {"key": str(key)}
-    if "hold_frames" in args:
-        params["hold_frames"] = args["hold_frames"]
-    return _json_result(manager.call(_instance(args), "send_ui_key", params))
-
-
 def _tool_step_frames(manager: Any, args: dict) -> list[dict]:
     params = {"count": int(args.get("count", 1))}
-    return _json_result(manager.call(_instance(args), "step_frames", params))
+    # The server waits (bounded) for the stepped frames before replying.
+    timeout = _blocking_timeout(_STEP_FRAMES_BASE_MS + params["count"] * _STEP_FRAMES_PER_FRAME_MS)
+    return _json_result(manager.call(_instance(args), "step_frames", params, timeout=timeout))
 
 
 def _tool_save_snapshot(manager: Any, args: dict) -> list[dict]:
@@ -461,11 +488,11 @@ _HANDLERS: dict[str, Any] = {
         "wait_until",
         ("screen", "fight_active", "modal_open", "min_frame", "side", "move_label", "min_round_wins", "timeout_ms"),
         timeout_key="timeout_ms",
+        default_timeout_ms=_WAIT_UNTIL_DEFAULT_MS,
     ),
     "game_get_events": _rpc_forwarder("get_events", ("since_seq", "max_count")),
     "game_send_inputs": _tool_send_inputs,
     "game_send_macro": _tool_send_macro,
-    "game_send_ui_key": _tool_send_ui_key,
     "game_clear_inputs": _rpc_forwarder("clear_inputs", ("side",)),
     "game_pause": _rpc_forwarder("pause"),
     "game_resume": _rpc_forwarder("resume"),

@@ -137,6 +137,8 @@ if ($Executable) {
         Write-Host 'Build the game with -DSSF2T_ENABLE_TEST_RPC=ON first.' -ForegroundColor Red
         exit 1
     }
+    # Resolve against the caller's location now; Invoke-PythonModule runs from $Root.
+    $Executable = (Resolve-Path -LiteralPath $Executable).Path
     Invoke-Stage -Name "Smoke scenario: move_overlay_smoke --executable $Executable" -Action {
         Invoke-PythonModule -ModuleArgs @(
             'tools.mcp_server.scenarios.move_overlay_smoke',

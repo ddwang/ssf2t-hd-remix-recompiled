@@ -39,6 +39,9 @@ class McpServer:
         """
         if not isinstance(msg, dict):
             return self._error(None, -32600, "invalid Request")
+        if "id" not in msg:
+            # JSON-RPC 2.0 notification: never reply. No notification here has a side effect.
+            return None
         msg_id = msg.get("id")
         method = msg.get("method")
         if not isinstance(method, str):
@@ -59,9 +62,6 @@ class McpServer:
                     "serverInfo": SERVER_INFO,
                 },
             )
-        if method.startswith("notifications/"):
-            # All notifications are fire-and-forget.
-            return None
         if method == "ping":
             return self._result(msg_id, {})
         if method == "tools/list":
@@ -74,16 +74,12 @@ class McpServer:
     def _handle_tool_call(self, msg_id: Any, params: dict) -> dict:
         name = params.get("name")
         if not isinstance(name, str) or not name:
-            return self._result(
-                msg_id,
-                {
-                    "content": [{"type": "text", "text": "tools/call requires a non-empty 'name'"}],
-                    "isError": True,
-                },
-            )
-        arguments = params.get("arguments") or {}
-        if not isinstance(arguments, dict):
+            return self._error(msg_id, -32602, "invalid params: tools/call requires a non-empty string 'name'")
+        arguments = params.get("arguments")
+        if arguments is None:
             arguments = {}
+        if not isinstance(arguments, dict):
+            return self._error(msg_id, -32602, "invalid params: 'arguments' must be an object")
         result = dispatch_tool(self._manager, name, arguments)
         return self._result(msg_id, result)
 
@@ -97,22 +93,28 @@ class McpServer:
 
     # -- stdio loop ---------------------------------------------------------------
 
-    def run_stdio(self, stdin: IO[str] | None = None, stdout: IO[str] | None = None) -> None:
+    def run_stdio(
+        self, stdin: IO[str] | IO[bytes] | None = None, stdout: IO[str] | None = None
+    ) -> None:
         """Read NDJSON requests from ``stdin`` and write responses to ``stdout``.
 
         Blocks until the input stream is exhausted. Lines that are not valid
-        JSON produce a ``-32700`` parse-error response.
+        UTF-8 JSON produce a ``-32700`` parse-error response. By default reads raw
+        bytes from ``sys.stdin.buffer`` and decodes each line as UTF-8, so the
+        console code page (ANSI on Windows) never touches the input.
         """
-        inp = stdin if stdin is not None else sys.stdin
+        inp = stdin if stdin is not None else sys.stdin.buffer
         out = stdout if stdout is not None else sys.stdout
         try:
             for line in inp:
-                line = line.strip()
-                if not line:
-                    continue
                 try:
+                    if isinstance(line, bytes):
+                        line = line.decode("utf-8")
+                    line = line.strip()
+                    if not line:
+                        continue
                     msg = json.loads(line)
-                except ValueError as exc:
+                except ValueError as exc:  # includes UnicodeDecodeError
                     response = self._error(None, -32700, f"parse error: {exc}")
                 else:
                     response = self.handle_message(msg)

@@ -109,15 +109,13 @@ class TestCrossLanguageCppPythonMcp(unittest.TestCase):
                 st = json.loads(call_tool("game_get_state", {"instance": "cpp_p1"})["content"][0]["text"])
                 self.assertEqual(st["frame"], 106)
 
-                # 5. CVars + memory read + UI key
+                # 5. CVars + memory read
                 call_tool("game_set_cvar", {"instance": "cpp_p1", "name": "ssf2t_show_move_overlay", "value": "true"})
                 cv = json.loads(call_tool("game_get_cvar", {"instance": "cpp_p1", "name": "ssf2t_show_move_overlay"})["content"][0]["text"])
                 self.assertEqual(cv["value"], "true")
 
                 mem = json.loads(call_tool("game_read_memory", {"instance": "cpp_p1", "address": 0x83000000, "length": 4})["content"][0]["text"])
                 self.assertEqual(mem["hex"], "deadbeef")
-
-                call_tool("game_send_ui_key", {"instance": "cpp_p1", "key": "F5", "hold_frames": 2})
 
                 # 6. Real C++ miniz PNG -> MCP image block -> Python visual_diff decode & golden compare!
                 shot = call_tool("game_screenshot", {"instance": "cpp_p1"})

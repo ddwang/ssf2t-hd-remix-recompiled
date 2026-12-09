@@ -14,7 +14,10 @@ import time
 from pathlib import Path
 from typing import Any
 
-__all__ = ["RpcError", "RpcClient", "discover_port_file"]
+__all__ = ["RpcError", "RpcClient", "discover_port_file", "DEFAULT_TIMEOUT"]
+
+# Default per-call socket timeout in seconds; blocking RPCs pass a longer per-call timeout.
+DEFAULT_TIMEOUT = 10.0
 
 
 class RpcError(Exception):
@@ -61,7 +64,7 @@ class RpcClient:
         host: str = "127.0.0.1",
         port: int = 0,
         token: str = "",
-        timeout: float = 10.0,
+        timeout: float = DEFAULT_TIMEOUT,
     ) -> None:
         self._host = host
         self._port = int(port)
@@ -88,14 +91,15 @@ class RpcClient:
         with self._lock:
             # Allocate the request id under the lock so concurrent callers can never
             # emit duplicate ids, then serialize + send while still holding it.
-            payload: dict[str, Any] = {"jsonrpc": "2.0", "id": self._next_id, "method": method}
+            request_id = self._next_id
             self._next_id += 1
+            payload: dict[str, Any] = {"jsonrpc": "2.0", "id": request_id, "method": method}
             if params is not None:
                 payload["params"] = params
             if self._token:
                 payload["token"] = self._token
             data = (json.dumps(payload) + "\n").encode("utf-8")
-            return self._send(data, eff_timeout)
+            return self._send(data, request_id, eff_timeout)
 
     def close(self) -> None:
         """Close the underlying connection (idempotent)."""
@@ -104,7 +108,7 @@ class RpcClient:
 
     # -- internals ----------------------------------------------------------
 
-    def _send(self, data: bytes, timeout: float) -> Any:
+    def _send(self, data: bytes, request_id: int, timeout: float) -> Any:
         for attempt in range(2):
             try:
                 if self._sock is None or self._file is None:
@@ -137,7 +141,10 @@ class RpcClient:
         if not line:
             self._close_socket()
             raise RpcError(-32000, "connection closed by peer before a response")
-        return self._parse(line)
+        if not line.endswith(b"\n"):
+            self._close_socket()
+            raise RpcError(-32000, "connection closed by peer mid-response (truncated line)")
+        return self._parse(line, request_id)
 
     def _connect(self, timeout: float) -> None:
         self._close_socket()
@@ -156,22 +163,31 @@ class RpcClient:
         self._file = None
         self._sock = None
 
-    @staticmethod
-    def _parse(line: bytes) -> Any:
+    def _parse(self, line: bytes, request_id: int) -> Any:
+        # A malformed or mismatched response leaves the stream in an unknown state,
+        # so those paths drop the connection and the next call opens a fresh one.
         try:
             resp = json.loads(line.decode("utf-8"))
         except (ValueError, UnicodeDecodeError) as exc:
+            self._close_socket()
             raise RpcError(-32700, f"invalid JSON response: {exc}") from exc
         if not isinstance(resp, dict):
+            self._close_socket()
             raise RpcError(-32603, "malformed JSON-RPC response (not an object)")
         err = resp.get("error")
+        resp_id = resp.get("id")
+        # A server that cannot read the request id replies with "id": null, so only
+        # treat a null id as a mismatch when the response is not an error.
+        if resp_id != request_id and not (resp_id is None and err is not None):
+            self._close_socket()
+            raise RpcError(-32603, f"response id {resp_id!r} does not match request id {request_id!r}")
         if err is not None:
             if isinstance(err, dict):
-                raise RpcError(
-                    int(err.get("code", -32603)),
-                    str(err.get("message", "error")),
-                    err.get("data"),
-                )
+                try:
+                    code = int(err.get("code", -32603))
+                except (TypeError, ValueError):
+                    code = -32603
+                raise RpcError(code, str(err.get("message", "error")), err.get("data"))
             raise RpcError(-32603, str(err))
         if "result" in resp:
             return resp["result"]

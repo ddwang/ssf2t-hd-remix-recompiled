@@ -7,6 +7,8 @@ from __future__ import annotations
 import base64
 import io
 import json
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -19,6 +21,8 @@ if str(ROOT) not in sys.path:
 
 from tools.mcp_server.visual_diff import compare_png_bytes, decode_png_rgba, encode_png_rgba  # noqa: E402
 from tools.mcp_server.server import McpServer  # noqa: E402
+from tools.mcp_server.instance_manager import InstanceManager  # noqa: E402
+from tools.mcp_server.mcp_tools import TOOLS  # noqa: E402
 
 
 def make_solid_png(width: int, height: int, rgba: tuple[int, int, int, int]) -> bytes:
@@ -30,6 +34,7 @@ class FakeInstanceManager:
         self.calls: list[tuple[str, str, Any]] = []
         self.png_bytes = make_solid_png(4, 4, (10, 20, 30, 255))
         self.launched: list[str] = []
+        self.timeouts: list[tuple[str, float | None]] = []
 
     def launch(self, name: str, config: Any) -> Any:
         self.launched.append(name)
@@ -56,6 +61,7 @@ class FakeInstanceManager:
 
     def call(self, name: str, method: str, params: Any = None, timeout: float | None = None) -> Any:
         self.calls.append((name, method, params))
+        self.timeouts.append((method, timeout))
         if method == "get_state":
             return {"screen": "fight_active", "frame": 120, "fighters": [{"move_label": "Hadoken"}, {"move_label": ""}]}
         if method == "capture_frame":
@@ -134,7 +140,6 @@ class TestMcpServerProtocol(unittest.TestCase):
             "game_get_events",
             "game_send_inputs",
             "game_send_macro",
-            "game_send_ui_key",
             "game_clear_inputs",
             "game_pause",
             "game_resume",
@@ -204,6 +209,138 @@ class TestMcpServerProtocol(unittest.TestCase):
         srv.run_stdio(stdin=stdin, stdout=stdout)
         out_line = stdout.getvalue().strip()
         self.assertEqual(json.loads(out_line)["id"], 9)
+
+
+def _tool_call(msg_id: int, name: Any, arguments: Any = None) -> dict:
+    params: dict[str, Any] = {"name": name}
+    if arguments is not None:
+        params["arguments"] = arguments
+    return {"jsonrpc": "2.0", "id": msg_id, "method": "tools/call", "params": params}
+
+
+class TestMcpServerRobustness(unittest.TestCase):
+    def test_message_without_id_gets_no_reply(self) -> None:
+        mgr = FakeInstanceManager()
+        srv = McpServer(mgr)
+        self.assertIsNone(srv.handle_message({"jsonrpc": "2.0", "method": "ping"}))
+        no_id_call = _tool_call(1, "game_get_state", {})
+        del no_id_call["id"]
+        self.assertIsNone(srv.handle_message(no_id_call))
+        self.assertEqual(mgr.calls, [])
+        # A "notifications/" method sent WITH an id is a request and must get a reply.
+        resp = srv.handle_message({"jsonrpc": "2.0", "id": 5, "method": "notifications/initialized"})
+        assert resp is not None
+        self.assertEqual(resp["id"], 5)
+        self.assertEqual(resp["error"]["code"], -32601)
+
+        stdin = io.StringIO(
+            json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}) + "\n"
+            + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "ping"}) + "\n"
+        )
+        stdout = io.StringIO()
+        srv.run_stdio(stdin=stdin, stdout=stdout)
+        lines = stdout.getvalue().splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(json.loads(lines[0])["id"], 2)
+
+    def test_invalid_tools_call_params_are_jsonrpc_errors(self) -> None:
+        mgr = FakeInstanceManager()
+        srv = McpServer(mgr)
+        for msg_id, args in enumerate(([1, 2], "x", 3, True), start=1):
+            with self.subTest(arguments=args):
+                resp = srv.handle_message(_tool_call(msg_id, "game_get_state", args))
+                assert resp is not None
+                self.assertEqual(resp["error"]["code"], -32602)
+        for name in (None, "", 7):
+            with self.subTest(name=name):
+                resp = srv.handle_message(_tool_call(10, name, {}))
+                assert resp is not None
+                self.assertEqual(resp["error"]["code"], -32602)
+        self.assertEqual(mgr.calls, [])
+        # Omitted arguments still mean {}; unknown tools stay a tool-level error.
+        ok = srv.handle_message(_tool_call(20, "game_get_state"))
+        assert ok is not None
+        self.assertFalse(ok["result"]["isError"])
+        unknown = srv.handle_message(_tool_call(21, "no_such_tool", {}))
+        assert unknown is not None
+        self.assertTrue(unknown["result"]["isError"])
+
+    def test_stdio_utf8_input_and_decode_error(self) -> None:
+        mgr = FakeInstanceManager()
+        srv = McpServer(mgr)
+        cvar = "caf\u00e9_\u2713_\u00c1"
+        good = json.dumps(_tool_call(1, "game_get_cvar", {"name": cvar}), ensure_ascii=False).encode("utf-8")
+        stdin = io.BytesIO(
+            good + b"\n"
+            + b'{"jsonrpc": "2.0", "id": 2, "method": "ping", "params": {"x": "\xff\xfe"}}\n'
+            + json.dumps({"jsonrpc": "2.0", "id": 3, "method": "ping"}).encode("utf-8") + b"\n"
+        )
+        stdout = io.StringIO()
+        srv.run_stdio(stdin=stdin, stdout=stdout)
+        responses = [json.loads(line) for line in stdout.getvalue().splitlines()]
+        self.assertEqual(len(responses), 3)
+        self.assertEqual(responses[0]["id"], 1)
+        self.assertEqual(mgr.calls[0], ("default", "get_cvar", {"name": cvar}))
+        self.assertIsNone(responses[1]["id"])
+        self.assertEqual(responses[1]["error"]["code"], -32700)
+        self.assertEqual(responses[2]["id"], 3)
+
+    def test_default_stdio_reads_utf8_regardless_of_console_code_page(self) -> None:
+        # Run the real entry point with Python's default (locale / ANSI) stdio settings.
+        env = {k: v for k, v in os.environ.items() if k not in ("PYTHONIOENCODING", "PYTHONUTF8")}
+        tool = "caf\u00e9_\u2713"
+        payload = (
+            json.dumps(_tool_call(1, tool, {}), ensure_ascii=False).encode("utf-8") + b"\n"
+            + b"\xc3\x81\x81 not utf-8\n"
+            + json.dumps({"jsonrpc": "2.0", "id": 3, "method": "ping"}).encode("utf-8") + b"\n"
+        )
+        proc = subprocess.run(
+            [sys.executable, "-m", "tools.mcp_server.server"],
+            input=payload, capture_output=True, cwd=str(ROOT), env=env, timeout=30,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr.decode("utf-8", "replace"))
+        responses = [json.loads(line) for line in proc.stdout.decode("ascii").splitlines()]
+        self.assertEqual([r["id"] for r in responses], [1, None, 3])
+        self.assertIn(repr(tool), responses[0]["result"]["content"][0]["text"])
+        self.assertEqual(responses[1]["error"]["code"], -32700)
+
+    def test_blocking_rpc_socket_timeouts_are_padded(self) -> None:
+        mgr = FakeInstanceManager()
+        srv = McpServer(mgr)
+        srv.handle_message(_tool_call(1, "game_wait_until", {"screen": "fight_active"}))
+        srv.handle_message(_tool_call(2, "game_wait_until", {"screen": "fight_active", "timeout_ms": 30000}))
+        srv.handle_message(_tool_call(3, "game_step_frames", {"count": 3600}))
+        srv.handle_message(_tool_call(4, "game_get_state", {}))
+        (m1, t1), (m2, t2), (m3, t3), (m4, t4) = mgr.timeouts
+        self.assertEqual((m1, m2, m3, m4), ("wait_until", "wait_until", "step_frames", "get_state"))
+        # Server default wait is 5000 ms; the socket must outlive it by a grace margin.
+        assert t1 is not None and t2 is not None and t3 is not None
+        self.assertGreaterEqual(t1, 5.0 + 2.0)
+        self.assertAlmostEqual(t2, 30.0 + 2.0)
+        # step_frames: server waits up to 2000 ms + 34 ms per frame.
+        self.assertGreaterEqual(t3, (2000 + 3600 * 34) / 1000.0 + 2.0)
+        self.assertIsNone(t4)
+
+    def test_launch_rejects_traversal_instance_name_as_tool_error(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            srv = McpServer(InstanceManager(work_dir=Path(tmp) / "instances"))
+            resp = srv.handle_message(
+                _tool_call(1, "game_launch", {"executable": sys.executable, "instance": "../escape"})
+            )
+            assert resp is not None
+            self.assertTrue(resp["result"]["isError"])
+            self.assertIn("invalid instance name", resp["result"]["content"][0]["text"])
+            self.assertFalse((Path(tmp) / "escape").exists())
+
+    def test_tool_schemas_match_rpc_params(self) -> None:
+        schemas = {t["name"]: t["inputSchema"] for t in TOOLS}
+        self.assertIn("items", schemas["game_send_inputs"]["properties"]["steps"])
+        self.assertIn("side", schemas["game_clear_inputs"]["properties"])
+        self.assertIn("path", schemas["game_save_snapshot"]["properties"])
+        self.assertIn("path", schemas["game_load_snapshot"]["properties"])
+        self.assertNotIn("required", schemas["game_load_snapshot"])
+        crop = schemas["game_screenshot"]["properties"]["crop"]
+        self.assertEqual(sorted(crop["required"]), ["height", "width", "x", "y"])
 
 
 if __name__ == "__main__":

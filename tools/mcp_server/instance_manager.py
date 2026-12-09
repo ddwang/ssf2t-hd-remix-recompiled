@@ -11,6 +11,7 @@ Standard library only.
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import threading
 import time
@@ -25,6 +26,30 @@ __all__ = ["LaunchConfig", "ManagedInstance", "InstanceManager"]
 
 # Windows: create the child without a console window (no-op elsewhere).
 _CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+# Instance names become a directory under work_dir, so keep them to one plain path segment.
+_INSTANCE_NAME_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
+
+
+def _validate_instance_name(name: str) -> None:
+    if (
+        not isinstance(name, str)
+        or not _INSTANCE_NAME_RE.fullmatch(name)
+        or name.strip(".") == ""
+    ):
+        raise ValueError(
+            f"invalid instance name {name!r}: use 1-64 characters from A-Z, a-z, 0-9, '.', '_', '-' "
+            "(not only dots)"
+        )
+
+
+def _resolve_executable(executable: str) -> str:
+    """Make a path-like executable absolute (the child runs with cwd=inst_dir); leave a
+    bare program name alone so it is still looked up on PATH."""
+    has_sep = os.sep in executable or (os.altsep is not None and os.altsep in executable)
+    if has_sep or Path(executable).exists():
+        return str(Path(executable).resolve())
+    return executable
 
 
 @dataclass
@@ -66,16 +91,18 @@ class InstanceManager:
     """Launch and control many named game instances under a shared work directory."""
 
     def __init__(self, work_dir: Path | str | None = None) -> None:
-        self._work_dir = Path(work_dir) if work_dir is not None else Path.cwd() / "instances"
+        # Resolve now: the child runs with cwd=inst_dir, so relative paths would re-anchor there.
+        self._work_dir = (Path(work_dir) if work_dir is not None else Path.cwd() / "instances").resolve()
         self._instances: dict[str, ManagedInstance] = {}
         self._lock = threading.RLock()
 
     # -- launching ----------------------------------------------------------
 
     def launch(self, name: str, config: LaunchConfig) -> ManagedInstance:
+        _validate_instance_name(name)
         with self._lock:
-            existing = self._instances.get(name)
-            if existing is not None and existing.is_running():
+            if name in self._instances:
+                # Also covers a dead instance: _stop_locked closes its stale client.
                 self._stop_locked(name)
 
             inst_dir = self._work_dir / name
@@ -86,15 +113,15 @@ class InstanceManager:
             process_log = inst_dir / "process.log"
             self._remove_if_exists(port_file)
 
-            # Resolve the per-instance user-data directory. The --user_data_root flag
-            # is only emitted when the caller supplied one; we still record a directory.
+            # Every instance gets its own user-data directory so saves/settings never
+            # leak between instances or into the user's real profile.
             if config.user_data_root is not None:
-                user_data_dir = Path(config.user_data_root) / name
+                user_data_dir = Path(config.user_data_root).resolve() / name
             else:
                 user_data_dir = inst_dir / "user_data"
             user_data_dir.mkdir(parents=True, exist_ok=True)
 
-            argv: list[str] = [config.executable]
+            argv: list[str] = [_resolve_executable(config.executable)]
             argv.extend(config.extra_args)
             argv.append("--test_rpc_port=0")
             argv.append(f"--test_rpc_port_file={port_file}")
@@ -103,10 +130,9 @@ class InstanceManager:
                 argv.append(f"--test_rpc_token={config.token}")
             if config.skip_launcher:
                 argv.append("--ssf2t_skip_launcher=true")
-            if config.user_data_root is not None:
-                argv.append(f"--user_data_root={user_data_dir}")
+            argv.append(f"--user_data_root={user_data_dir}")
             if config.game_data_root is not None:
-                argv.append(f"--game_data_root={config.game_data_root}")
+                argv.append(f"--game_data_root={Path(config.game_data_root).resolve()}")
 
             cwd = Path(config.cwd) if config.cwd is not None else inst_dir
             cwd.mkdir(parents=True, exist_ok=True)
@@ -121,14 +147,17 @@ class InstanceManager:
                 popen_kwargs["stderr"] = subprocess.STDOUT
                 process = subprocess.Popen(argv, **popen_kwargs)
 
+            client: RpcClient | None = None
             try:
                 port = self._wait_for_port(port_file, process, config.startup_timeout)
-                client = RpcClient(
-                    "127.0.0.1", port, token=config.token, timeout=min(config.startup_timeout, 5.0)
-                )
+                # Per-call socket timeout uses the client default (DEFAULT_TIMEOUT);
+                # blocking RPCs pass their own longer timeout per call.
+                client = RpcClient("127.0.0.1", port, token=config.token)
                 self._verify_ping(client, process, config.startup_timeout)
             except Exception:
                 # Clean up a half-started instance so it never lingers in the registry.
+                if client is not None:
+                    client.close()
                 self._terminate(process)
                 raise
 
@@ -209,9 +238,12 @@ class InstanceManager:
         timeout: float | None = None,
     ) -> Any:
         instance = self.get(name)
-        if instance.client is None:
-            raise RuntimeError(f"instance {name!r} has no RPC client")
-        return instance.client.call(method, params=params, timeout=timeout)
+        client = instance.client
+        if client is None:
+            raise RuntimeError(
+                f"instance {name!r} is stopped (no RPC connection); launch or restart it first"
+            )
+        return client.call(method, params=params, timeout=timeout)
 
     def list_instances(self) -> list[dict[str, Any]]:
         with self._lock:
@@ -277,6 +309,9 @@ class InstanceManager:
                 instance.client.close()
             except Exception:
                 pass
+            # Drop the client so a later call() fails clearly instead of reconnecting
+            # to a port that is dead or reused by another process.
+            instance.client = None
         # The record stays in the registry so get()/list_instances() still report it
         # (now not running) until it is relaunched or explicitly removed.
 

@@ -5,6 +5,7 @@ Workers must NOT weaken or delete assertions in this file.
 from __future__ import annotations
 
 import json
+import os
 import socket
 import sys
 import tempfile
@@ -18,7 +19,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tools.mcp_server.rpc_client import RpcClient, RpcError, discover_port_file  # noqa: E402
-from tools.mcp_server.instance_manager import InstanceManager, LaunchConfig  # noqa: E402
+from tools.mcp_server.instance_manager import InstanceManager, LaunchConfig, _resolve_executable  # noqa: E402
 
 
 class FakeNdjsonServer:
@@ -32,6 +33,7 @@ class FakeNdjsonServer:
         self.port = self.sock.getsockname()[1]
         self._stop = threading.Event()
         self.calls: list[dict] = []
+        self._drop_conn = False
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
@@ -46,7 +48,8 @@ class FakeNdjsonServer:
             with conn:
                 conn.settimeout(0.2)
                 buf = b""
-                while not self._stop.is_set():
+                self._drop_conn = False
+                while not self._stop.is_set() and not self._drop_conn:
                     try:
                         chunk = conn.recv(4096)
                     except socket.timeout:
@@ -71,6 +74,14 @@ class FakeNdjsonServer:
                             resp = {"jsonrpc": "2.0", "id": req_id, "result": req.get("params", {})}
                         elif req.get("method") == "fail_me":
                             resp = {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32602, "message": "bad params"}}
+                        elif req.get("method") == "wrong_id":
+                            resp = {"jsonrpc": "2.0", "id": 99999, "result": {"stale": True}}
+                        elif req.get("method") == "bad_code":
+                            resp = {"jsonrpc": "2.0", "id": req_id, "error": {"code": "oops", "message": "weird"}}
+                        elif req.get("method") == "truncate":
+                            conn.sendall(b'{"jsonrpc": "2.0", "id": ')
+                            self._drop_conn = True
+                            break
                         else:
                             resp = {"jsonrpc": "2.0", "id": req_id, "error": {"code": -32601, "message": "not found"}}
                         conn.sendall((json.dumps(resp) + "\n").encode("utf-8"))
@@ -166,6 +177,35 @@ class TestRpcClient(unittest.TestCase):
         finally:
             srv.close()
 
+    def test_response_id_mismatch_raises_and_reconnects(self) -> None:
+        srv = FakeNdjsonServer()
+        try:
+            client = RpcClient("127.0.0.1", srv.port, timeout=2.0)
+            with self.assertRaises(RpcError) as ctx:
+                client.call("wrong_id")
+            self.assertIn("does not match request id", str(ctx.exception))
+            # The connection was dropped; the next call opens a fresh one and works.
+            self.assertEqual(client.call("ping"), {"pong": True})
+            client.close()
+        finally:
+            srv.close()
+
+    def test_truncated_response_and_non_int_error_code(self) -> None:
+        srv = FakeNdjsonServer()
+        try:
+            client = RpcClient("127.0.0.1", srv.port, timeout=2.0)
+            with self.assertRaises(RpcError) as ctx:
+                client.call("truncate")
+            self.assertEqual(ctx.exception.code, -32000)
+            self.assertEqual(client.call("ping"), {"pong": True})
+            with self.assertRaises(RpcError) as ctx2:
+                client.call("bad_code")
+            self.assertEqual(ctx2.exception.code, -32603)
+            self.assertEqual(ctx2.exception.message, "weird")
+            client.close()
+        finally:
+            srv.close()
+
     def test_discover_port_file_waits(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             pf = Path(tmp) / "port.txt"
@@ -224,6 +264,63 @@ class TestInstanceManager(unittest.TestCase):
                 self.assertFalse(mgr.get("joiner").is_running())
             finally:
                 mgr.stop_all()
+
+    def test_instance_name_validation_blocks_traversal(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp) / "instances"
+            mgr = InstanceManager(work_dir=work)
+            cfg = LaunchConfig(executable=sys.executable, startup_timeout=1.0)
+            for bad in ("../escape", "..", ".", "...", "a/b", "a\\b", "C:\\evil", "/abs", "", "x" * 65, "a b"):
+                with self.subTest(name=bad):
+                    with self.assertRaises(ValueError):
+                        mgr.launch(bad, cfg)
+            self.assertFalse((Path(tmp) / "escape").exists())
+            self.assertFalse(work.exists())
+            self.assertEqual(mgr.list_instances(), [])
+
+    def test_paths_resolved_user_data_isolated_and_stop_drops_client(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_script = Path(tmp) / "fake_game.py"
+            fake_script.write_text(FAKE_GAME_SCRIPT, encoding="utf-8")
+            old_cwd = os.getcwd()
+            os.chdir(tmp)
+            try:
+                mgr = InstanceManager(work_dir="rel_instances")
+            finally:
+                os.chdir(old_cwd)
+            try:
+                cfg = LaunchConfig(
+                    executable=sys.executable,
+                    extra_args=[str(fake_script)],
+                    startup_timeout=5.0,
+                )
+                inst = mgr.launch("p1", cfg)
+                inst_dir = (Path(tmp) / "rel_instances" / "p1").resolve()
+                self.assertEqual(inst.log_file.parent.resolve(), inst_dir)
+                argv = list(inst.process.args)
+                self.assertIn(f"--user_data_root={inst_dir / 'user_data'}", argv)
+
+                old_client = inst.client
+                # A dead instance is relaunched with a fresh client; the old one is closed.
+                inst.process.kill()
+                inst.process.wait(timeout=5.0)
+                inst2 = mgr.launch("p1", cfg)
+                self.assertIsNone(old_client._sock)
+                self.assertIsNot(inst2.client, old_client)
+                self.assertEqual(mgr.call("p1", "ping"), {"pong": True})
+
+                mgr.stop("p1")
+                self.assertIsNone(mgr.get("p1").client)
+                with self.assertRaises(RuntimeError) as ctx:
+                    mgr.call("p1", "ping")
+                self.assertIn("stopped", str(ctx.exception))
+            finally:
+                mgr.stop_all()
+
+    def test_resolve_executable_keeps_bare_names(self) -> None:
+        self.assertEqual(_resolve_executable("definitely-not-a-real-program-xyz"), "definitely-not-a-real-program-xyz")
+        resolved = Path(_resolve_executable(os.path.join("sub", "game.exe")))
+        self.assertTrue(resolved.is_absolute())
 
 
 if __name__ == "__main__":
