@@ -416,6 +416,12 @@ inline constexpr GateReview kSupportFiles[] = {
     {"src/main.cpp", "program entry"},
 };
 
+// Developer tooling outside the product: a CMake option builds it, off by default and refused by release packaging, so
+// it adds no feature, setting or message a player can reach. The parity scans skip every source under these folders.
+inline constexpr GateReview kDeveloperToolFolders[] = {
+    {"src/test_rpc/", "the loopback Test RPC automation server, built only with SSF2T_ENABLE_TEST_RPC=ON"},
+};
+
 // Source files whose text may say a feature is unavailable: each ties the message to the state of the player's
 // machine or the online service, never to the platform or the game version.
 inline constexpr GateReview kAvailabilityMessages[] = {

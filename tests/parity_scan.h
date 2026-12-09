@@ -60,12 +60,26 @@ bool DormantSource(const fs::path& path) {
   return at < registry.find("};", list);
 }
 
+// feature_parity.h kDeveloperToolFolders: developer tooling that no release build contains, outside the product.
+bool DeveloperToolSource(const fs::path& path) {
+  static const std::string registry = ReadText(Root() / "src/feature_parity.h");
+  const size_t list = registry.find("kDeveloperToolFolders[]");
+  if (list == std::string::npos) return false;
+  const size_t end = registry.find("};", list);
+  const std::string relative = fs::relative(path, Root()).generic_string();
+  for (size_t at = registry.find("{\"", list); at < end; at = registry.find("{\"", at + 2)) {
+    const size_t close = registry.find('"', at + 2);
+    if (close != std::string::npos && relative.starts_with(registry.substr(at + 2, close - at - 2))) return true;
+  }
+  return false;
+}
+
 std::vector<fs::path> SourceFiles() {
   std::vector<fs::path> files;
   for (const auto& entry : fs::recursive_directory_iterator(Root() / "src")) {
     const std::string ext = entry.path().extension().string();
     if (!entry.is_regular_file() || (ext != ".h" && ext != ".cpp")) continue;
-    if (!DormantSource(entry.path())) files.push_back(entry.path());
+    if (!DormantSource(entry.path()) && !DeveloperToolSource(entry.path())) files.push_back(entry.path());
   }
   std::sort(files.begin(), files.end());
   return files;

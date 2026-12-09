@@ -14,6 +14,9 @@ param(
     [switch]$All
 )
 $ErrorActionPreference = 'Stop'
+# The SSF2T_SOURCE_DIR define carries escaped quotes (\"...\") written for Windows PowerShell's argument passing;
+# PowerShell 7.3+ would escape them again unless it passes native arguments the same way.
+$PSNativeCommandArgumentPassing = 'Legacy'
 
 $Root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'rexruntime-patch.ps1')
