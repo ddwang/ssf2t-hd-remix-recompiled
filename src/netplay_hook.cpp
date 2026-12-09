@@ -1038,6 +1038,9 @@ void FightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
     calls.step(ctx, base);
     return;
   }
+#ifdef SSF2T_ENABLE_TEST_RPC
+  g_test_rpc_held_frame = false;  // only a frame Test RPC holds below skips its frame tail
+#endif
   if (CodeMatches<G>(base) && FightRuntime<G>::Instance().Wanted()) {
     if (FightRuntime<G>::Instance().Takeover(ctx, base, calls, NetplayNowMs())) return;
     calls.step(ctx, base);
@@ -1047,8 +1050,12 @@ void FightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
   // Test RPC drives offline fights only: the rollback core owns an online fight's frames.
   if (CodeMatches<G>(base)) {
     const ssf2t::test_rpc::FightStepAction action = ssf2t::test_rpc::OnGameFightStep<G>(ctx, base, calls);
-    g_test_rpc_held_frame = action == ssf2t::test_rpc::FightStepAction::kHold;
-    if (action != ssf2t::test_rpc::FightStepAction::kRun) return;
+    if (action == ssf2t::test_rpc::FightStepAction::kHold) {
+      g_test_rpc_held_frame = true;
+      // The fight loop counts a frame just before this step; a held frame is uncounted, as under the game's own pause.
+      ssf2t::StoreBE32(base, G::kFrameCounter, ssf2t::LoadBE32(base, G::kFrameCounter) - 1);
+      return;
+    }
   }
 #endif
   if (DeterminismTestOn() && CodeMatches<G>(base) &&

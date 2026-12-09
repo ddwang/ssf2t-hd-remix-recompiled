@@ -1,9 +1,12 @@
 // Authoritative conformance tests for src/test_rpc/loopback_server.{h,cpp} (W1-net).
 // Workers must NOT weaken or delete checks in this file.
 
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <string>
 
 #include "../tests/test_rpc_socket_client.h"
@@ -102,11 +105,51 @@ void TestEphemeralBindPortFileAndNdjson() {
   server.Stop();  // idempotent
 }
 
+// after_line runs once the line's reply is sent, so an action it triggers (the game's quit) never outruns the reply.
+// It waits for the client to hold the reply: had it run before the send, the client could not get one meanwhile.
+void TestAfterLineRunsAfterReplySent() {
+  std::mutex mu;
+  std::condition_variable cv;
+  bool client_has_reply = false;
+  bool reply_came_first = false;
+  int calls = 0;
+
+  LoopbackServer server;
+  LoopbackServerConfig cfg;
+  cfg.io_timeout_ms = 500;
+  cfg.after_line = [&] {
+    std::unique_lock lock(mu);
+    reply_came_first = cv.wait_for(lock, std::chrono::seconds(2), [&] { return client_has_reply; });
+    ++calls;
+    cv.notify_all();
+  };
+  std::string err;
+  const bool started = server.Start(
+      cfg, [](std::string_view line) { return std::string("echo:") + std::string(line); }, &err);
+  Check(started, "after_line server starts");
+  if (!started) return;
+
+  Sock c = ConnectLoopback(server.BoundPort());
+  Check(c != kBadSock, "after_line client connects");
+  if (c != kBadSock) {
+    Check(SendLineAndReadReply(c, "quit") == "echo:quit", "reply arrives while after_line waits");
+    std::unique_lock lock(mu);
+    client_has_reply = true;
+    cv.notify_all();
+    cv.wait_for(lock, std::chrono::seconds(3), [&] { return calls > 0; });
+    Check(calls == 1 && reply_came_first, "after_line runs once, after the reply is sent");
+    lock.unlock();
+    CloseSock(c);
+  }
+  server.Stop();
+}
+
 }  // namespace
 
 int main() {
   ssf2t::test_rpc::testing::InitSocketsForTest();
   TestEphemeralBindPortFileAndNdjson();
+  TestAfterLineRunsAfterReplySent();
 #if defined(_WIN32)
   WSACleanup();
 #endif

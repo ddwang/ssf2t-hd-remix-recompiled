@@ -16,6 +16,7 @@ struct LoopbackServerConfig {
   std::filesystem::path port_file;            // optional: atomically write bound port as ASCII integer
   size_t max_line_bytes = kMaxNdjsonLineBytes;  // lines exceeding this close the connection
   int io_timeout_ms = 2000;                   // socket recv/accept poll timeout
+  std::function<void()> after_line;           // optional: runs on the I/O thread after each line's reply is sent
 };
 
 // Cross-platform (WinSock2 / POSIX) loopback-only (127.0.0.1) NDJSON TCP server.

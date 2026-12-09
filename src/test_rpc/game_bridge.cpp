@@ -220,8 +220,9 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     uint32_t stepped = 0;
     if (paused_.load(std::memory_order_relaxed)) {
       // A frame counts once the fight step after it begins, so its frame tail has run and the fight is held again.
+      step_epoch_.fetch_add(1);  // a frame an earlier call left in flight does not count for this one
       const uint64_t start = steps_done_.load(std::memory_order_acquire);
-      step_pending_.fetch_add(count, std::memory_order_relaxed);
+      step_pending_.fetch_add(count);
       const auto deadline = std::chrono::steady_clock::now() +
                             std::chrono::milliseconds(kCommandTimeoutMs + uint64_t(count) * kStepFrameBudgetMs);
       while (steps_done_.load(std::memory_order_acquire) - start < count && !cancelled_.load() &&
@@ -238,7 +239,10 @@ class GameRuntimeBridge final : public IRuntimeBridge {
 
   // Unblocks StepFrames and snapshot requests so the server thread can be joined.
   void Cancel() {
-    cancelled_.store(true);
+    {
+      std::lock_guard lock(sim_mutex_);
+      cancelled_.store(true);
+    }
     sim_cv_.notify_all();
   }
 
@@ -298,7 +302,7 @@ class GameRuntimeBridge final : public IRuntimeBridge {
       return false;
     }
     const uint64_t end = uint64_t(guest_address) + length;
-    if (end > 0x1'0000'0000ull) {
+    if (end + GuestHostOffset(guest_address) > 0x1'0000'0000ull) {
       if (error) *error = "address range out of bounds";
       return false;
     }
@@ -355,7 +359,11 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     return ReadLogTail(cb->active_log_file(), max_lines);
   }
 
-  void RequestQuit() override {
+  // The quit waits for QuitIfRequested, which the server calls once the request's reply has been sent.
+  void RequestQuit() override { quit_requested_.store(true); }
+
+  void QuitIfRequested() {
+    if (!quit_requested_.exchange(false)) return;
     const auto cb = SnapshotCallbacks();
     if (cb->request_quit) cb->request_quit();
   }
@@ -366,16 +374,19 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   FightStepAction OnFightStep(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls) {
     ServicePendingCommand<G>(ctx, base, calls);
 
-    if (step_in_flight_) {  // the stepped frame, its frame tail included, is complete
+    // The stepped frame, its frame tail included, is complete. One stepped for an earlier StepFrames call (the fight
+    // left the loop mid-step and the call timed out) is not counted.
+    if (step_in_flight_) {
       step_in_flight_ = false;
-      steps_done_.fetch_add(1, std::memory_order_release);
+      if (step_in_flight_epoch_ == step_epoch_.load()) steps_done_.fetch_add(1, std::memory_order_release);
     }
     if (paused_.load(std::memory_order_relaxed)) {
-      uint32_t pending = step_pending_.load(std::memory_order_relaxed);
-      while (pending > 0 && !step_pending_.compare_exchange_weak(pending, pending - 1, std::memory_order_relaxed)) {
+      uint32_t pending = step_pending_.load();
+      while (pending > 0 && !step_pending_.compare_exchange_weak(pending, pending - 1)) {
       }
       if (pending == 0) return FightStepAction::kHold;  // queued inputs wait for a frame that advances
       step_in_flight_ = true;
+      step_in_flight_epoch_ = step_epoch_.load();
     }
 
     SetInjectedInputs<G>(ctx, base, calls);
@@ -392,9 +403,12 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   std::shared_ptr<const AppBridgeCallbacks> callbacks_;
   std::atomic<bool> paused_{false};
   std::atomic<bool> cancelled_{false};
+  std::atomic<bool> quit_requested_{false};
   std::atomic<uint32_t> step_pending_{0};
   std::atomic<uint64_t> steps_done_{0};
-  bool step_in_flight_ = false;  // guest thread only
+  std::atomic<uint64_t> step_epoch_{0};  // bumped by each StepFrames call
+  bool step_in_flight_ = false;          // guest thread only
+  uint64_t step_in_flight_epoch_ = 0;    // guest thread only
 
   mutable std::mutex input_mutex_;
   InputScriptQueue inputs_;
@@ -404,8 +418,10 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   PendingSimCommand sim_pending_;
   uint64_t next_sim_generation_ = 0;  // guarded by sim_mutex_
 
-  // Sets queued words through the game's own set-input command, as the rollback core does, so the pressed and
-  // released edges the input decode reads match the new word. The previous word is the one the fighter had last frame.
+  // Sets queued words through the game's own set-input command, as the rollback core does. The command's input decode
+  // derives the pressed and released edges from the word it decoded last frame, so a held button presses once, and
+  // both sides can be set in one frame (checked live: a 60-frame LP hold gives one jab, and a 1-frame P1 tap still
+  // jabs while P2 is injected on the same frame).
   template <typename G>
   void SetInjectedInputs(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls) {
     std::optional<uint16_t> words[2];
@@ -565,6 +581,8 @@ void StartGameTestRpc(AppBridgeCallbacks callbacks) {
   LoopbackServerConfig server_config;
   server_config.port = static_cast<uint16_t>(port >= 0 ? port : 0);
   if (!port_file.empty()) server_config.port_file = port_file;
+  GameRuntimeBridge* raw_bridge = bridge.get();
+  server_config.after_line = [raw_bridge] { raw_bridge->QuitIfRequested(); };
 
   std::string error;
   RpcDispatcher* raw_dispatcher = dispatcher.get();

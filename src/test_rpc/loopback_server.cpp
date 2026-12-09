@@ -230,21 +230,25 @@ void LoopbackServer::HandleClient(intptr_t client_socket) {
           return;  // never let a handler exception escape the I/O thread
         }
       }
-      if (reply.empty()) {
-        continue;
-      }
-
-      reply.push_back('\n');
-      size_t sent = 0;
-      while (sent < reply.size()) {
-        const auto written =
-            ::send(client, reply.data() + sent, static_cast<int>(reply.size() - sent), kSendFlags);
+      bool sent_all = true;
+      if (!reply.empty()) {
+        reply.push_back('\n');
+        size_t sent = 0;
+        while (sent < reply.size()) {
+          const auto written =
+              ::send(client, reply.data() + sent, static_cast<int>(reply.size() - sent), kSendFlags);
 #if !defined(_WIN32)
-        if (written < 0 && errno == EINTR) continue;
+          if (written < 0 && errno == EINTR) continue;
 #endif
-        if (written <= 0) return;
-        sent += static_cast<size_t>(written);
+          if (written <= 0) {
+            sent_all = false;
+            break;
+          }
+          sent += static_cast<size_t>(written);
+        }
       }
+      if (config_.after_line) config_.after_line();
+      if (!sent_all) return;
     }
 
     if (offset == buffer.size()) {
