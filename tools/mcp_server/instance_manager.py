@@ -43,12 +43,18 @@ def _validate_instance_name(name: str) -> None:
         )
 
 
+def _absolute(path: Path | str) -> Path:
+    """An absolute path, also for a file that does not exist yet (Path.resolve keeps such a
+    path relative on Windows before Python 3.10)."""
+    return Path(os.path.abspath(path))
+
+
 def _resolve_executable(executable: str) -> str:
     """Make a path-like executable absolute (the child runs with cwd=inst_dir); leave a
     bare program name alone so it is still looked up on PATH."""
     has_sep = os.sep in executable or (os.altsep is not None and os.altsep in executable)
     if has_sep or Path(executable).exists():
-        return str(Path(executable).resolve())
+        return str(_absolute(executable))
     return executable
 
 
@@ -92,7 +98,7 @@ class InstanceManager:
 
     def __init__(self, work_dir: Path | str | None = None) -> None:
         # Resolve now: the child runs with cwd=inst_dir, so relative paths would re-anchor there.
-        self._work_dir = (Path(work_dir) if work_dir is not None else Path.cwd() / "instances").resolve()
+        self._work_dir = _absolute(work_dir if work_dir is not None else Path.cwd() / "instances")
         self._instances: dict[str, ManagedInstance] = {}
         self._lock = threading.RLock()
 
@@ -116,7 +122,7 @@ class InstanceManager:
             # Every instance gets its own user-data directory so saves/settings never
             # leak between instances or into the user's real profile.
             if config.user_data_root is not None:
-                user_data_dir = Path(config.user_data_root).resolve() / name
+                user_data_dir = _absolute(config.user_data_root) / name
             else:
                 user_data_dir = inst_dir / "user_data"
             user_data_dir.mkdir(parents=True, exist_ok=True)
@@ -132,7 +138,7 @@ class InstanceManager:
                 argv.append("--ssf2t_skip_launcher=true")
             argv.append(f"--user_data_root={user_data_dir}")
             if config.game_data_root is not None:
-                argv.append(f"--game_data_root={Path(config.game_data_root).resolve()}")
+                argv.append(f"--game_data_root={_absolute(config.game_data_root)}")
 
             cwd = Path(config.cwd) if config.cwd is not None else inst_dir
             cwd.mkdir(parents=True, exist_ok=True)
@@ -269,7 +275,7 @@ class InstanceManager:
                 return log_file.read_text(encoding="utf-8", errors="replace").splitlines()
             with open(log_file, encoding="utf-8", errors="replace") as fh:
                 lines = deque(fh, maxlen=max_lines)
-            return [line.rstrip("\n").removesuffix("\r") for line in lines]
+            return [line.rstrip("\r\n") for line in lines]
         except OSError:
             return []
 

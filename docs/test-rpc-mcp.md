@@ -31,8 +31,8 @@ Key source files:
 | `tools/mcp_server/server.py` | MCP stdio server (`python -m tools.mcp_server.server`) |
 | `tools/mcp_server/cli.py` | One-shot RPC caller for debugging |
 | `tools/mcp_server/scenarios/move_overlay_smoke.py` | End-to-end smoke scenario (+ built-in mock server) |
-| `tools/test-rpc-smoke.ps1` | PowerShell runner for the whole verification suite |
-| `tools/test-rpc-unit.ps1` | Host-only C++ unit/conformance test builder |
+| `tools/test-rpc-smoke.ps1` | PowerShell runner for the Python suites and smoke scenario |
+| `tests/test_rpc_*.cpp` | C++ unit and conformance suites (CMake targets `ssf2t_test_rpc_*`) |
 
 ## Building a game binary with Test RPC
 
@@ -223,6 +223,21 @@ opening this repo in OpenCode is usually enough.
 
 ## Verifying the stack
 
+### C++ and Python suites
+
+Test RPC is Windows-only developer tooling. `tools/test.ps1` builds its C++
+suites with the other `ssf2t_runtime_tests`, runs them, then runs the Python
+tests against the C++ fake game server. Their results appear under the
+`Test RPC (developer tools)` area of the summary. `tools/test.sh` does not
+build or run them. The suites compile
+the Test RPC sources directly, so they need no `SSF2T_ENABLE_TEST_RPC=ON`
+build. To run one suite on its own in a configured build folder:
+
+```powershell
+cmake --build build --target ssf2t_test_rpc_dispatcher_tests
+.\build\ssf2t_test_rpc_dispatcher_tests.exe
+```
+
 ### Quick mock check (no game build needed)
 
 ```powershell
@@ -231,12 +246,9 @@ opening this repo in OpenCode is usually enough.
 
 This runs, in order:
 
-1. **C++ unit tests** — `tools/test-rpc-unit.ps1 -All` plus the `dispatcher`
-   and `capture` modules (host-only clang++ builds; needs Visual Studio with
-   the LLVM toolset).
-2. **Python unittests** — `python -m unittest discover -s tools/mcp_server/tests -v`
+1. **Python unittests** — `python -m unittest discover -s tools/mcp_server/tests -v`
    (rpc_client, instance_manager, MCP server, tools dispatch, visual diff, CLI).
-3. **Mock smoke scenario** — `python -m tools.mcp_server.scenarios.move_overlay_smoke --mock`.
+2. **Mock smoke scenario** — `python -m tools.mcp_server.scenarios.move_overlay_smoke --mock`.
 
 ### Real-binary smoke check
 

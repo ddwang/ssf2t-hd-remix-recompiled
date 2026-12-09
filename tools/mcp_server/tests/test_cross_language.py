@@ -1,6 +1,7 @@
 """Layer 4 Cross-Language Integration Test: Real Python McpServer <-> Real C++ LoopbackServer + RpcDispatcher.
 
-Spawns the compiled C++ fake-game server binary (`build-test-rpc-unit/test_rpc_fake_game_server.exe`)
+Spawns the compiled C++ fake-game server (CMake target `ssf2t_test_rpc_fake_game_server`, built with
+`ssf2t_runtime_tests`) named by SSF2T_TEST_RPC_FAKE_SERVER, else the one in `build/`,
 via `InstanceManager` and drives EVERY MCP tool through `McpServer.handle_message` over real TCP.
 """
 
@@ -8,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -21,10 +23,17 @@ from tools.mcp_server.instance_manager import InstanceManager  # noqa: E402
 from tools.mcp_server.server import McpServer  # noqa: E402
 from tools.mcp_server.visual_diff import decode_png_rgba  # noqa: E402
 
-CPP_FAKE_SERVER = ROOT / "build-test-rpc-unit" / "test_rpc_fake_game_server.exe"
+# tools/test.ps1 and tools/test.sh name the server they built, so there the test runs or fails; it never skips.
+_NAMED_FAKE_SERVER = os.environ.get("SSF2T_TEST_RPC_FAKE_SERVER")
+CPP_FAKE_SERVER = Path(_NAMED_FAKE_SERVER) if _NAMED_FAKE_SERVER else (
+    ROOT / "build" / ("ssf2t_test_rpc_fake_game_server" + (".exe" if os.name == "nt" else ""))
+)
 
 
-@unittest.skipUnless(CPP_FAKE_SERVER.exists(), f"Build {CPP_FAKE_SERVER} via test-rpc-unit.ps1 -Module fake_server first")
+@unittest.skipUnless(
+    _NAMED_FAKE_SERVER or CPP_FAKE_SERVER.exists(),
+    f"Build {CPP_FAKE_SERVER} (cmake --build build --target ssf2t_test_rpc_fake_game_server) first",
+)
 class TestCrossLanguageCppPythonMcp(unittest.TestCase):
     def test_full_mcp_tool_roundtrip_against_real_cpp_server(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

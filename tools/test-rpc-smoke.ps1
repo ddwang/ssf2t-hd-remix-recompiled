@@ -3,12 +3,11 @@
   Smoke-test runner for the SSF2T HD Remix Test RPC + MCP stack.
 
 .DESCRIPTION
-  -Mock      runs the full mock verification suite:
-               1. all C++ Test RPC unit/integration tests + fake_server via
-                  tools/test-rpc-unit.ps1 -All,
-               2. every Python unittest suite under tools/mcp_server/tests/,
-               3. tools/mcp_server/scenarios/move_overlay_smoke.py --mock,
+  -Mock      runs the mock verification suite:
+               1. every Python unittest suite under tools/mcp_server/tests/,
+               2. tools/mcp_server/scenarios/move_overlay_smoke.py --mock,
                   which drives the built-in Python mock RPC server end to end.
+             The C++ suites run in tools/test.ps1 and tools/test.sh.
   -Executable <path>
              runs tools/mcp_server/scenarios/move_overlay_smoke.py against a
              real game binary built with SSF2T_ENABLE_TEST_RPC=ON.
@@ -33,7 +32,7 @@ $Root = Split-Path $PSScriptRoot -Parent
 
 if (-not $Mock -and -not $Executable) {
     Write-Host 'Usage: .\tools\test-rpc-smoke.ps1 [-Mock] [-Executable <path-to-game.exe>]'
-    Write-Host '  -Mock        C++ unit tests + Python unittests + mock-RPC smoke scenario'
+    Write-Host '  -Mock        Python unittests + mock-RPC smoke scenario'
     Write-Host '  -Executable  run the move-overlay smoke scenario against a real binary'
     exit 2
 }
@@ -109,21 +108,13 @@ function Invoke-PythonModule {
     }
 }
 
-$UnitScript = Join-Path $PSScriptRoot 'test-rpc-unit.ps1'
-$WindowsPowerShell = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-
 if ($Mock) {
-    # -- 1. C++ Test RPC unit & integration tests (single VsDevCmd init) -------
-    Invoke-Stage -Name 'C++ unit tests: test-rpc-unit.ps1 -All' -Action {
-        & $WindowsPowerShell -NoProfile -ExecutionPolicy Bypass -File $UnitScript -All
-    }
-
-    # -- 2. Python unittest suites (client, server, tools, visual diff) --------
+    # -- 1. Python unittest suites (client, server, tools, visual diff) --------
     Invoke-Stage -Name 'Python unittests: tools/mcp_server/tests' -Action {
         Invoke-PythonModule -ModuleArgs @('unittest', 'discover', '-s', 'tools/mcp_server/tests', '-v')
     }
 
-    # -- 3. End-to-end smoke scenario against the built-in mock RPC server -----
+    # -- 2. End-to-end smoke scenario against the built-in mock RPC server -----
     Invoke-Stage -Name 'Smoke scenario: move_overlay_smoke --mock' -Action {
         Invoke-PythonModule -ModuleArgs @(
             'tools.mcp_server.scenarios.move_overlay_smoke', '--mock'
