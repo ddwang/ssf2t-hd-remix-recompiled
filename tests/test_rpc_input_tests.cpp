@@ -48,6 +48,7 @@ void TestParseInputTokens() {
 
   auto w6 = ParseInputTokens({"3k", "start"}, true, &err);
   Check(w6.has_value() && *w6 == (kBtnLK | kBtnMK | kBtnHK | kBtnStart), "3K+START");
+  Check(w6.has_value() && *w6 == 0x8700, "START is the guest's 0x8000 bit");
 
   auto w7 = ParseInputTokens({"N"}, true, &err);
   Check(w7.has_value() && *w7 == 0, "N -> 0");

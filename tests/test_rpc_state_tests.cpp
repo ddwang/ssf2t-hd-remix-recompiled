@@ -142,10 +142,11 @@ void TestActiveFightRead(const char* tag) {
   Check(evil.fighters[0].character_id == ssf2t::online::kEvilRyuCharacter, "P1 Evil Ryu when requested and enabled");
   Check(evil.fighters[0].move_label == "Ashura Senku", "P1 host move label");
 
-  // Outside the fight loop the fighter block is a previous fight's leftovers and is not read.
+  // Outside the fight loop the fight work and fighter block are a previous fight's leftovers and are not read.
   mem.SetU32(N::kStateFunction, N::kFightLoop + 4);
   const GameStateSnapshot menu = ReadGameState<Traits>(mem, host);
   Check(menu.screen == ScreenKind::kMenu && menu.fighters[0].character_id == -1, "no fighters outside the fight loop");
+  Check(menu.match_step == 0 && menu.game_mode == 0 && menu.wins_to_beat == 0, "no fight work outside the fight loop");
 
   // Serialize and verify JSON structure
   const std::string encoded = SerializeGameStateJson(snap);

@@ -89,7 +89,10 @@ GameStateSnapshot ReadGameState(const Memory& mem, const HostStateContext& host)
   const uint32_t cam_bits = mem.U32(F::kFightCameraX);
   out.camera_x = std::bit_cast<float>(cam_bits);
 
-  const uint32_t work = mem.U32(N::kFightWork);
+  // Outside the fight loop the fight work and fighter block hold the last fight's leftovers, as move_overlay.cpp also
+  // assumes.
+  const bool in_fight_loop = out.state_function == N::kFightLoop;
+  const uint32_t work = in_fight_loop ? mem.U32(N::kFightWork) : 0;
   const bool work_valid = netplay::PlausibleGuestPointer(work);
   if (work_valid) {
     out.main_mode = mem.U16(work + kMainModeOffset);
@@ -102,8 +105,7 @@ GameStateSnapshot ReadGameState(const Memory& mem, const HostStateContext& host)
   out.screen = ClassifyScreen(host.overlays.launcher_open, out.state_function, N::kFightLoop, work_valid,
                               out.game_mode, out.match_step, out.fight_active, out.match_over_flag);
 
-  // Outside the fight loop the fighter block holds the last fight's leftovers, as move_overlay.cpp also assumes.
-  const uint32_t block = out.state_function == N::kFightLoop ? mem.U32(N::kFighterBlockPointer) : 0;
+  const uint32_t block = in_fight_loop ? mem.U32(N::kFighterBlockPointer) : 0;
   if (netplay::PlausibleGuestPointer(block)) {
     for (int side = 0; side < 2; ++side) {
       const uint32_t fighter = block + netplay::kFighterOffsets[side];

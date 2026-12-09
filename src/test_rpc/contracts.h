@@ -91,7 +91,7 @@ inline constexpr uint16_t kBtnHP = 0x0040;
 inline constexpr uint16_t kBtnLK = 0x0100;
 inline constexpr uint16_t kBtnMK = 0x0200;
 inline constexpr uint16_t kBtnHK = 0x0400;
-inline constexpr uint16_t kBtnStart = 0x0800;
+inline constexpr uint16_t kBtnStart = 0x8000;  // the pad poll sets it for Start and the input decode tests it
 
 struct FighterState {
   int character_id = -1;
