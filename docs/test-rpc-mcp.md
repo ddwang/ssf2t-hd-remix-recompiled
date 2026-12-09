@@ -107,7 +107,7 @@ Behavior notes:
 - While paused, the state's `frame` stays put, and each stepped frame adds one.
 - Injected input words use the game's pad bits: right `0x1`, left `0x2`,
   down `0x4`, up `0x8`, Start `0x8000`. Tokens `F` and `B` resolve from the
-  fighter's facing.
+  fighter's facing. An injected Start does not open the pause menu.
   Training mode's dummy (side 1) ignores pad input.
 - Events and `wait_until` advance once per presented frame.
 - `request_quit` sends its reply, then exits the process as closing the
