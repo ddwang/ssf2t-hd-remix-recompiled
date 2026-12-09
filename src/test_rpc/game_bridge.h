@@ -20,6 +20,12 @@ struct AppBridgeCallbacks {
   std::function<void()> request_quit;
 };
 
+// What the sim-step hook does with an offline fight frame.
+enum class FightStepAction {
+  kRun,   // run the normal step (any queued P1/P2 inputs are already set)
+  kHold,  // paused: skip the step, and the frame tail's simulation work with it
+};
+
 // Starts the loopback Test RPC server if `--test_rpc_port` >= 0 or `--test_rpc_port_file` is non-empty.
 // Idempotent: calling again updates callbacks (e.g. launcher -> post-setup transition) without restarting the socket.
 void StartGameTestRpc(AppBridgeCallbacks callbacks);
@@ -27,20 +33,20 @@ void StartGameTestRpc(AppBridgeCallbacks callbacks);
 // Stops the loopback Test RPC server cleanly and cancels any blocked wait_until calls.
 void StopGameTestRpc();
 
-// Called once per frame from netplay_hook.cpp FramePump (all screens: menu, char select, VS, fight).
+// Called once per presented frame from window_host.cpp's VdSwap hook (every screen: menu, select, VS, fight).
 // Feeds StateDiffDetector for event recording and wakes any active wait_until waiters via OnFrameTick.
-void OnGameFramePump();
+void OnGamePresentedFrame();
 
-// Called inside netplay_hook.cpp FightStep<G> when inside a fight simulation step.
-// Returns true if Test RPC handled advancing the step itself (e.g., paused or step_frames/snapshot replay),
-// or false to let the normal FightStep proceed (with any injected P1/P2 inputs already written).
+// Called from netplay_hook.cpp FightStep<G> for each offline fight frame, after the rollback and Player Match paths.
+// Services snapshot commands, applies the pause/step gate and sets queued P1/P2 inputs.
 template <typename G>
-bool OnGameFightStep(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls);
+FightStepAction OnGameFightStep(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls);
 
-extern template bool OnGameFightStep<netplay::Base013Netplay>(PPCContext&, uint8_t*, const netplay::GuestCalls&);
+extern template FightStepAction OnGameFightStep<netplay::Base013Netplay>(PPCContext&, uint8_t*,
+                                                                         const netplay::GuestCalls&);
 #if SSF2T_TITLE_UPDATE_IMAGE
-extern template bool OnGameFightStep<netplay::TitleUpdate023Netplay>(PPCContext&, uint8_t*,
-                                                                     const netplay::GuestCalls&);
+extern template FightStepAction OnGameFightStep<netplay::TitleUpdate023Netplay>(PPCContext&, uint8_t*,
+                                                                                const netplay::GuestCalls&);
 #endif
 
 }  // namespace ssf2t::test_rpc

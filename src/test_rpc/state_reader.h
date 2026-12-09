@@ -17,12 +17,20 @@
 
 namespace ssf2t::test_rpc {
 
-// Host-side context that doesn't live in guest RAM (overlays, pause state, netplay status).
+// Host-side context that doesn't live in guest RAM (overlays, pause state, netplay status, and the Ultra fighter
+// identity and host-run moves that move_overlay.cpp also reads from the host).
 struct HostStateContext {
   bool paused = false;
   OverlayState overlays{};
   NetplayState netplay{};
+  bool ultra_fighters_enabled = false;
+  std::array<character::FighterIdentity, 2> requested_identity{character::FighterIdentity::kGuest,
+                                                               character::FighterIdentity::kGuest};
+  std::array<character::HostMoveKind, 2> host_move{character::HostMoveKind::kNone, character::HostMoveKind::kNone};
 };
+
+// The fighter's facing byte: nonzero while it faces right (ultra_moves_hook.cpp kFacing).
+inline constexpr uint32_t kFacingOffset = 0x12;
 
 // Trait bundles pairing netplay + fight addresses for each guest image.
 struct Base013StateTraits {
@@ -53,7 +61,7 @@ ScreenKind ClassifyScreen(bool launcher_open, uint32_t state_function, uint32_t 
 FighterState ReadFighterStateFromRaw(int side, int guest_character, bool hidden_flag, bool fighter_started,
                                      int round_wins, uint8_t action_state, uint8_t action_step, uint8_t move_id,
                                      uint8_t button, uint8_t strength, uint8_t stance, uint8_t airborne,
-                                     uint16_t projectile);
+                                     uint16_t projectile, bool facing_right, const HostStateContext& host);
 
 // Generic guest memory concept: must provide U8(uint32_t), U16(uint32_t), U32(uint32_t).
 template <typename Traits, typename Memory>
@@ -94,7 +102,8 @@ GameStateSnapshot ReadGameState(const Memory& mem, const HostStateContext& host)
   out.screen = ClassifyScreen(host.overlays.launcher_open, out.state_function, N::kFightLoop, work_valid,
                               out.game_mode, out.match_step, out.fight_active, out.match_over_flag);
 
-  const uint32_t block = mem.U32(N::kFighterBlockPointer);
+  // Outside the fight loop the fighter block holds the last fight's leftovers, as move_overlay.cpp also assumes.
+  const uint32_t block = out.state_function == N::kFightLoop ? mem.U32(N::kFighterBlockPointer) : 0;
   if (netplay::PlausibleGuestPointer(block)) {
     for (int side = 0; side < 2; ++side) {
       const uint32_t fighter = block + netplay::kFighterOffsets[side];
@@ -116,9 +125,10 @@ GameStateSnapshot ReadGameState(const Memory& mem, const HostStateContext& host)
         move_id = mem.U8(fighter + kSpecials[size_t(resolved_guest)].offset);
       }
 
+      const bool facing_right = started ? mem.U8(fighter + kFacingOffset) != 0 : side == 0;
       out.fighters[size_t(side)] =
           ReadFighterStateFromRaw(side, guest_char, hidden, started, wins < 0 ? 0 : wins, action_state, action_step,
-                                  move_id, button, strength, stance, airborne, projectile);
+                                  move_id, button, strength, stance, airborne, projectile, facing_right, host);
     }
   }
   return out;

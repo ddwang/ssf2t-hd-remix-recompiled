@@ -26,7 +26,9 @@ class EventBus {
   uint64_t Push(uint32_t frame, std::string type, int side = -1, std::string detail = {}, std::string previous = {});
 
   // Returns all retained events with `seq > since_seq` in ascending sequence order (up to `max_count`, 0 = unlimited).
-  std::vector<EventRecord> Since(uint64_t since_seq, size_t max_count = 0) const;
+  // `latest_seq`, when given, receives LatestSeq() read under the same lock, so it never names an unreturned event
+  // pushed after the scan.
+  std::vector<EventRecord> Since(uint64_t since_seq, size_t max_count = 0, uint64_t* latest_seq = nullptr) const;
 
   // Returns the latest assigned sequence number (0 if none pushed yet).
   uint64_t LatestSeq() const;

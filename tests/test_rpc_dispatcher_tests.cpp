@@ -143,12 +143,9 @@ void TestFullDispatcherOverTcp() {
     auto mem = RpcCall(
         c, R"({"jsonrpc":"2.0","id":17,"method":"read_guest_memory","params":{"address":2197815296,"length":2},"token":"secret123"})");
     Check(mem && mem->Find("result") && mem->Find("result")->Find("hex")->AsString() == "1234", "read_guest_memory hex");
-
-    auto uk = RpcCall(c, R"({"jsonrpc":"2.0","id":18,"method":"send_ui_key","params":{"key":"F5","hold_frames":2},"token":"secret123"})");
-    Check(uk && uk->Find("result") && bridge.last_ui_key_ == "F5" && bridge.last_ui_hold_ == 2, "send_ui_key");
   }
 
-  // 7. capture_frame (cropped PNG base64) + logs + launcher_play + unknown method
+  // 7. capture_frame (cropped PNG base64) + logs + unknown method
   {
     auto cf = RpcCall(
         c, R"({"jsonrpc":"2.0","id":19,"method":"capture_frame","params":{"crop":{"x":1,"y":1,"width":2,"height":2}},"token":"secret123"})");
@@ -159,9 +156,6 @@ void TestFullDispatcherOverTcp() {
 
     auto lg = RpcCall(c, R"({"jsonrpc":"2.0","id":20,"method":"get_recent_logs","params":{"max_lines":2},"token":"secret123"})");
     Check(lg && lg->Find("result") && lg->Find("result")->Find("lines")->AsArray().size() == 2, "get_recent_logs");
-
-    auto lp = RpcCall(c, R"({"jsonrpc":"2.0","id":21,"method":"launcher_play","token":"secret123"})");
-    Check(lp && lp->Find("result") && bridge.launcher_play_called_, "launcher_play");
 
     auto nf = RpcCall(c, R"({"jsonrpc":"2.0","id":22,"method":"no_such_method","token":"secret123"})");
     Check(nf && nf->Find("error") && nf->Find("error")->Find("code")->AsInt64() == ErrorCode::kMethodNotFound,

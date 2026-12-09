@@ -99,6 +99,7 @@ void TestActiveFightRead(const char* tag) {
   mem.SetU8(kP1 + 0x04, 4);
   mem.SetU8(kP1 + 0x88, 0);  // Ryu special 0 = Hadoken
   mem.SetU16(kP1 + 0x1D4, 1);
+  mem.SetU8(kP1 + kFacingOffset, 0);  // crossed up: P1 faces left
 
   // P2: Akuma (hidden flag = 1) doing Air Fireball
   mem.SetU8(kP2, 1);
@@ -109,6 +110,7 @@ void TestActiveFightRead(const char* tag) {
   mem.SetU8(kP2 + 0x04, 2);
   mem.SetU8(kP2 + 0x88, 0);   // Akuma special 0
   mem.SetU8(kP2 + 0x181, 1);  // airborne
+  mem.SetU8(kP2 + kFacingOffset, 1);  // and P2 faces right
 
   HostStateContext host;
   host.paused = false;
@@ -129,6 +131,21 @@ void TestActiveFightRead(const char* tag) {
             snap.fighters[1].character_name == "Akuma",
         "P2 Akuma via hidden flag");
   Check(snap.fighters[1].airborne && snap.fighters[1].move_label == "Air Fireball", "P2 Air Fireball");
+  Check(!snap.fighters[0].facing_right && snap.fighters[1].facing_right, "facing read from the fighters, not the side");
+
+  // The Ultra fighter identity and host-run moves come from the host, as in move_overlay.cpp.
+  HostStateContext ultra = host;
+  ultra.ultra_fighters_enabled = true;
+  ultra.requested_identity[0] = ssf2t::character::FighterIdentity::kEvilRyu;
+  ultra.host_move[0] = ssf2t::character::HostMoveKind::kTeleport;
+  const GameStateSnapshot evil = ReadGameState<Traits>(mem, ultra);
+  Check(evil.fighters[0].character_id == ssf2t::online::kEvilRyuCharacter, "P1 Evil Ryu when requested and enabled");
+  Check(evil.fighters[0].move_label == "Ashura Senku", "P1 host move label");
+
+  // Outside the fight loop the fighter block is a previous fight's leftovers and is not read.
+  mem.SetU32(N::kStateFunction, N::kFightLoop + 4);
+  const GameStateSnapshot menu = ReadGameState<Traits>(mem, host);
+  Check(menu.screen == ScreenKind::kMenu && menu.fighters[0].character_id == -1, "no fighters outside the fight loop");
 
   // Serialize and verify JSON structure
   const std::string encoded = SerializeGameStateJson(snap);

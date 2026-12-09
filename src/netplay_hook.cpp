@@ -1026,11 +1026,14 @@ class FightRuntime {
   uint32_t input_frames_ = np::InputChangeLog::kFrames;
 };
 
+#ifdef SSF2T_ENABLE_TEST_RPC
+// Set by the sim-step hook when the dev-only Test RPC holds this fight frame; the frame tail then skips its simulation
+// work too, so a held fight does not advance at all.
+thread_local bool g_test_rpc_held_frame = false;
+#endif
+
 template <typename G>
 void FightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
-#ifdef SSF2T_ENABLE_TEST_RPC
-  if (ssf2t::test_rpc::OnGameFightStep<G>(ctx, base, calls)) return;
-#endif
   if (np::InRollbackFrame()) {
     calls.step(ctx, base);
     return;
@@ -1040,6 +1043,14 @@ void FightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
     calls.step(ctx, base);
     return;
   }
+#ifdef SSF2T_ENABLE_TEST_RPC
+  // Test RPC drives offline fights only: the rollback core owns an online fight's frames.
+  if (CodeMatches<G>(base)) {
+    const ssf2t::test_rpc::FightStepAction action = ssf2t::test_rpc::OnGameFightStep<G>(ctx, base, calls);
+    g_test_rpc_held_frame = action == ssf2t::test_rpc::FightStepAction::kHold;
+    if (action != ssf2t::test_rpc::FightStepAction::kRun) return;
+  }
+#endif
   if (DeterminismTestOn() && CodeMatches<G>(base) &&
       FightActive(base, G::kNetActive, G::kStateFunction, G::kFightLoop, G::kArenaPointer)) {
     const np::Frame frame = ssf2t::LoadBE32(base, G::kFrameCounter);
@@ -1067,6 +1078,12 @@ void NetSyncStart(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
 template <typename G>
 void NetActiveQuery(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
   if (uint32_t(ctx.lr) == np::FrameTailNetCheckReturn<G>() && CodeMatches<G>(base)) {
+#ifdef SSF2T_ENABLE_TEST_RPC
+    if (g_test_rpc_held_frame && !np::InFramePump()) {
+      ctx.r3.u64 = 1;
+      return;
+    }
+#endif
     FightRuntime<G>& runtime = FightRuntime<G>::Instance();
     const bool owns = runtime.OwnsFrameTail(base);
     runtime.LogFrameTail(owns, np::InFramePump());
@@ -1081,9 +1098,6 @@ void NetActiveQuery(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
 void FramePump(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
   ++np::g_frame_pump_depth;
   original(ctx, base);
-#ifdef SSF2T_ENABLE_TEST_RPC
-  ssf2t::test_rpc::OnGameFramePump();
-#endif
   --np::g_frame_pump_depth;
 }
 

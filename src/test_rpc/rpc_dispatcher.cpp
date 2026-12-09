@@ -41,7 +41,6 @@ constexpr std::string_view kMethodNames[] = {
     "step_frames",
     "queue_inputs",
     "send_macro",
-    "send_ui_key",
     "clear_inputs",
     "get_input_queue",
     "wait_until",
@@ -58,7 +57,6 @@ constexpr std::string_view kMethodNames[] = {
     "read_guest_memory",
     "get_recent_logs",
     "capture_frame",
-    "launcher_play",
     "request_quit",
 };
 
@@ -408,14 +406,6 @@ std::optional<std::string> RpcDispatcher::HandleCoreMethod(const RpcRequest& req
     return FormatRpcResult(req.raw_id, SerializeGameStateJson(bridge_.ReadState()));
   }
 
-  if (req.method == "launcher_play") {
-    std::string launch_error;
-    if (!bridge_.TriggerLauncherPlay(&launch_error)) {
-      return InternalError(req, launch_error.empty() ? "launcher play failed" : launch_error);
-    }
-    return FormatRpcResult(req.raw_id, R"({"triggered":true})");
-  }
-
   if (req.method == "request_quit") {
     bridge_.RequestQuit();
     return FormatRpcResult(req.raw_id, R"({"quitting":true})");
@@ -441,11 +431,11 @@ std::optional<std::string> RpcDispatcher::HandleSimControlMethod(const RpcReques
       return InvalidParams(req, "parameter 'count' must be between 1 and 3600");
     }
     GameStateSnapshot state{};
-    bridge_.StepFrames(static_cast<uint32_t>(count), &state);
+    const uint32_t stepped = bridge_.StepFrames(static_cast<uint32_t>(count), &state);
     JsonWriter writer;
     writer.BeginObject();
     writer.Key("stepped");
-    writer.Uint(count);
+    writer.Uint(stepped);
     writer.Key("state");
     writer.RawValue(SerializeGameStateJson(state));
     writer.EndObject();
@@ -548,25 +538,6 @@ std::optional<std::string> RpcDispatcher::HandleInputMethod(const RpcRequest& re
     return FormatRpcResult(req.raw_id, QueueInputsResultJson(total_frames, bridge_.PendingFightInputFrames(side)));
   }
 
-  if (req.method == "send_ui_key") {
-    std::string key;
-    if (!ReadRequiredStringField(req, params, "key", key, err)) return err;
-    if (key.empty()) return InvalidParams(req, "parameter 'key' must not be empty");
-
-    uint64_t hold_frames = 2;
-    if (ReadUintField(params, "hold_frames", hold_frames, err) == FieldStatus::kInvalid) {
-      return InvalidParams(req, err);
-    }
-    if (!FitsUint32(hold_frames, "hold_frames", err)) {
-      return InvalidParams(req, err);
-    }
-
-    if (!bridge_.SendUiKey(key, static_cast<uint32_t>(hold_frames))) {
-      return InternalError(req, "send_ui_key failed");
-    }
-    return FormatRpcResult(req.raw_id, R"({"sent":true})");
-  }
-
   if (req.method == "clear_inputs") {
     int64_t side = -1;
     if (ReadIntField(params, "side", side, err) == FieldStatus::kInvalid) return InvalidParams(req, err);
@@ -667,25 +638,25 @@ std::string RpcDispatcher::HandleWaitUntil(const RpcRequest& req, const JsonValu
 
   if (!matched) {
     ScopedWaiterCount waiter_guard(active_waiters_);
-    // Re-check once after registering waiter so we never miss a tick that raced us.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
+    // Note the tick count before re-reading the state, so a tick published in between is still examined below.
+    uint64_t seen_ticks = 0;
+    {
+      std::lock_guard<std::mutex> lock(wait_mutex_);
+      seen_ticks = tick_counter_;
+    }
     observed = bridge_.ReadState();
     matched = MatchesPredicate(observed, predicate);
-    if (!matched) {
-      const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
-      std::unique_lock<std::mutex> lock(wait_mutex_);
-      uint64_t seen_ticks = tick_counter_;
-      while (!matched && !cancel_waiters_) {
-        if (tick_counter_ != seen_ticks) {
-          seen_ticks = tick_counter_;
-          observed = last_tick_state_;
-          matched = MatchesPredicate(observed, predicate);
-          if (matched) break;
-        }
-        if (wait_cv_.wait_until(lock, deadline) == std::cv_status::timeout &&
-            std::chrono::steady_clock::now() >= deadline) {
-          break;
-        }
+    std::unique_lock<std::mutex> lock(wait_mutex_);
+    while (!matched && !cancel_waiters_) {
+      if (tick_counter_ != seen_ticks) {  // examined before the deadline check, so a tick at the deadline counts
+        seen_ticks = tick_counter_;
+        observed = last_tick_state_;
+        matched = MatchesPredicate(observed, predicate);
+        continue;
       }
+      if (std::chrono::steady_clock::now() >= deadline) break;
+      wait_cv_.wait_until(lock, deadline);
     }
   }
 
@@ -711,11 +682,12 @@ std::optional<std::string> RpcDispatcher::HandleEventMethod(const RpcRequest& re
       return InvalidParams(req, err);
     }
 
-    const std::vector<EventRecord> events = events_.Since(since_seq, static_cast<size_t>(max_count));
+    uint64_t latest_seq = 0;
+    const std::vector<EventRecord> events = events_.Since(since_seq, static_cast<size_t>(max_count), &latest_seq);
     JsonWriter writer;
     writer.BeginObject();
     writer.Key("latest_seq");
-    writer.Uint(events_.LatestSeq());
+    writer.Uint(latest_seq);
     writer.Key("events");
     writer.BeginArray();
     for (const EventRecord& event : events) {

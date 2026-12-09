@@ -193,7 +193,7 @@ class SuperStreetFighterApp : public rex::ReXApp {
     }
     REXLOG_INFO("Launcher shown");
 #ifdef SSF2T_ENABLE_TEST_RPC
-    test_rpc::StartGameTestRpc(MakeTestRpcCallbacks());
+    test_rpc::StartGameTestRpc(MakeTestRpcCallbacks(/*launcher_open=*/true));
 #endif
     LauncherCallbacks callbacks;
     callbacks.play = [this, resume, defaults] {
@@ -318,7 +318,7 @@ class SuperStreetFighterApp : public rex::ReXApp {
       SetAchievementsOpener([this] { app_context().CallInUIThreadDeferred([this] { OpenAchievements(); }); });
     }
 #ifdef SSF2T_ENABLE_TEST_RPC
-    test_rpc::StartGameTestRpc(MakeTestRpcCallbacks());
+    test_rpc::StartGameTestRpc(MakeTestRpcCallbacks(/*launcher_open=*/false));
 #endif
   }
 
@@ -339,9 +339,6 @@ class SuperStreetFighterApp : public rex::ReXApp {
 
   // Window close ends the process without teardown: the guest main thread may be inside D3D code that never waits.
   void OnClosing(rex::ui::UIEvent&) override {
-#ifdef SSF2T_ENABLE_TEST_RPC
-    test_rpc::StopGameTestRpc();
-#endif
     REXLOG_INFO("Window closing, hard-exiting process.");
     DiscardSessionLogBeforeHardExit();
     PrepareHardExit();
@@ -372,16 +369,17 @@ class SuperStreetFighterApp : public rex::ReXApp {
 
  private:
 #ifdef SSF2T_ENABLE_TEST_RPC
-  // Builds the callback bundle the dev-only Test RPC bridge uses to reach back into the app.
-  test_rpc::AppBridgeCallbacks MakeTestRpcCallbacks() {
+  // Builds the callback bundle the dev-only Test RPC bridge uses to reach back into the app. The launcher and the game
+  // each install their own bundle, so whether the launcher is open is fixed per bundle and never read across threads.
+  test_rpc::AppBridgeCallbacks MakeTestRpcCallbacks(bool launcher_open) {
     test_rpc::AppBridgeCallbacks callbacks;
     callbacks.guest = guest_;
     callbacks.native_window_handle = [this] {
       return window() ? static_cast<void*>(window()->GetNativeWindowHandle()) : nullptr;
     };
-    callbacks.read_overlays = [this] {
+    callbacks.read_overlays = [this, launcher_open] {
       test_rpc::OverlayState overlays;
-      overlays.launcher_open = show_launcher_;
+      overlays.launcher_open = launcher_open;
       overlays.modal_open = ModalDialog::AnyOpen();
       overlays.achievements_open = achievements_ != nullptr;
       overlays.move_overlay_enabled = REXCVAR_GET(ssf2t_show_move_overlay);
@@ -390,8 +388,13 @@ class SuperStreetFighterApp : public rex::ReXApp {
       return overlays;
     };
     callbacks.active_log_file = [] { return ActiveLogFile(); };
+    // Ends the process as a window close does: once the guest runs, an orderly shutdown can wait forever on it.
     callbacks.request_quit = [this] {
-      app_context().CallInUIThreadDeferred([this] { app_context().QuitFromUIThread(); });
+      app_context().CallInUIThreadDeferred([] {
+        REXLOG_INFO("Test RPC quit requested, hard-exiting process.");
+        PrepareHardExit();
+        std::_Exit(0);
+      });
     };
     return callbacks;
   }

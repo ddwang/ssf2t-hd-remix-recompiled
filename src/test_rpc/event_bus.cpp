@@ -66,8 +66,9 @@ uint64_t EventBus::Push(uint32_t frame, std::string type, int side, std::string 
   return seq;
 }
 
-std::vector<EventRecord> EventBus::Since(uint64_t since_seq, size_t max_count) const {
+std::vector<EventRecord> EventBus::Since(uint64_t since_seq, size_t max_count, uint64_t* latest_seq) const {
   std::lock_guard<std::mutex> lock(mutex_);
+  if (latest_seq != nullptr) *latest_seq = next_seq_ - 1;
   std::vector<EventRecord> out;
   for (const EventRecord& record : buffer_) {
     if (record.seq <= since_seq) continue;

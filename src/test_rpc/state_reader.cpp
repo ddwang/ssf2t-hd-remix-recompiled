@@ -131,7 +131,7 @@ ScreenKind ClassifyScreen(bool launcher_open, uint32_t state_function, uint32_t 
 FighterState ReadFighterStateFromRaw(int side, int guest_character, bool hidden_flag, bool fighter_started,
                                      int round_wins, uint8_t action_state, uint8_t action_step, uint8_t move_id,
                                      uint8_t button, uint8_t strength, uint8_t stance, uint8_t airborne,
-                                     uint16_t projectile) {
+                                     uint16_t projectile, bool facing_right, const HostStateContext& host) {
   FighterState out;
   out.round_wins = round_wins;
   out.action_state = action_state;
@@ -145,10 +145,9 @@ FighterState ReadFighterStateFromRaw(int side, int guest_character, bool hidden_
 
   const int resolved_guest = ResolveGuestCharacter(guest_character, hidden_flag);
 
-  // Ultra fighters are never requested through this bridge, so identity stays the guest one.
-  const character::FighterIdentity identity = character::StartedFighterIdentity(
-      fighter_started, guest_character, hidden_flag, /*ultra_fighters_enabled=*/false,
-      character::FighterIdentity::kGuest);
+  const character::FighterIdentity identity =
+      character::StartedFighterIdentity(fighter_started, guest_character, hidden_flag, host.ultra_fighters_enabled,
+                                        host.requested_identity[size_t(side)]);
 
   int character_id = resolved_guest;
   if (identity == character::FighterIdentity::kEvilRyu) {
@@ -162,7 +161,7 @@ FighterState ReadFighterStateFromRaw(int side, int guest_character, bool hidden_
   out.character_name = name != nullptr ? name : "";
   out.identity_name = character::IdentityName(identity);
 
-  out.facing_right = side == 0;
+  out.facing_right = facing_right;
 
   FighterAction a;
   a.character = resolved_guest;
@@ -174,7 +173,7 @@ FighterState ReadFighterStateFromRaw(int side, int guest_character, bool hidden_
   a.stance = stance;
   a.airborne = airborne;
   a.projectile = projectile;
-  a.host_move = character::HostMoveKind::kNone;
+  a.host_move = host.host_move[size_t(side)];
 
   if (resolved_guest >= 0 || a.host_move != character::HostMoveKind::kNone) {
     out.move_label = MoveLabel(a);

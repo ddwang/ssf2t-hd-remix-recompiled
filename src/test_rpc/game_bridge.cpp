@@ -20,8 +20,12 @@
 
 #include <rex/cvar.h>
 #include <rex/logging.h>
+#include <rex/memory/utils.h>
 #include <rex/system/kernel_state.h>
 
+#include "character/evil_ryu_moves.h"
+#include "character/fighter_identity.h"
+#include "character/ultra_fighters.h"
 #include "game_files.h"
 #include "guest_memory.h"
 #include "netplay/guest_simulation.h"
@@ -43,7 +47,26 @@ namespace ssf2t::test_rpc {
 namespace {
 
 constexpr uint32_t kCommandTimeoutMs = 2000;
+constexpr uint32_t kStepFrameBudgetMs = 34;  // two 60 Hz frames per stepped frame before step_frames gives up
+constexpr uint32_t kPhysicalHeapStart = 0xE0000000u;
 constexpr size_t kLogTailChunkBytes = 8192;
+
+// True when every page of [host, host + length) is committed and readable, so a copy cannot fault.
+bool HostRangeReadable(const uint8_t* host, size_t length) {
+  const size_t page = rex::memory::page_size();
+  const uintptr_t end = reinterpret_cast<uintptr_t>(host) + length;
+  uintptr_t at = reinterpret_cast<uintptr_t>(host);
+  while (at < end) {
+    size_t region = end - at;
+    rex::memory::PageAccess access = rex::memory::PageAccess::kNoAccess;
+    if (!rex::memory::QueryProtect(reinterpret_cast<void*>(at), region, access) || region == 0 ||
+        (uint32_t(access) & uint32_t(rex::memory::PageAccess::kReadOnly)) == 0) {
+      return false;
+    }
+    at = at - at % page + region;  // the region is counted from the start of at's page
+  }
+  return true;
+}
 
 std::chrono::steady_clock::time_point BootTime() {
   static const std::chrono::steady_clock::time_point boot = std::chrono::steady_clock::now();
@@ -169,9 +192,15 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     HostStateContext host;
     host.paused = paused_.load(std::memory_order_relaxed);
     if (cb->read_overlays) host.overlays = cb->read_overlays();
+    host.ultra_fighters_enabled = character::UltraFightersEnabled();
+    for (int side = 0; side < 2; ++side) {
+      host.requested_identity[size_t(side)] = character::RequestedIdentity(side);
+      host.host_move[size_t(side)] = character::GlobalHostMoves().For(side).kind;
+    }
 
+    // The launcher runs before the guest has memory; ReadGameState reports it without reading any.
     const uint8_t* base = LiveMemoryBase();
-    if (!base) return {};
+    if (!base && !host.overlays.launcher_open) return {};
     netplay::GuestMemory mem{base};
 
 #if SSF2T_TITLE_UPDATE_IMAGE
@@ -187,19 +216,30 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     step_pending_.store(0, std::memory_order_relaxed);
   }
 
-  void StepFrames(uint32_t count, GameStateSnapshot* out_state) override {
-    const uint64_t target = step_consumed_.load(std::memory_order_relaxed) + count;
-    step_pending_.fetch_add(count, std::memory_order_relaxed);
+  uint32_t StepFrames(uint32_t count, GameStateSnapshot* out_state) override {
+    uint32_t stepped = 0;
     if (paused_.load(std::memory_order_relaxed)) {
-      // Wait (bounded) for the fight thread to consume these tokens so the returned state is post-step.
-      // Leftover tokens stay queued and keep stepping after this call returns.
-      const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(kCommandTimeoutMs);
-      while (step_consumed_.load(std::memory_order_relaxed) < target &&
+      // A frame counts once the fight step after it begins, so its frame tail has run and the fight is held again.
+      const uint64_t start = steps_done_.load(std::memory_order_acquire);
+      step_pending_.fetch_add(count, std::memory_order_relaxed);
+      const auto deadline = std::chrono::steady_clock::now() +
+                            std::chrono::milliseconds(kCommandTimeoutMs + uint64_t(count) * kStepFrameBudgetMs);
+      while (steps_done_.load(std::memory_order_acquire) - start < count && !cancelled_.load() &&
              std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
       }
+      // No fight is running or it ended: drop the frames it never took instead of stepping them later.
+      step_pending_.store(0, std::memory_order_relaxed);
+      stepped = uint32_t(std::min<uint64_t>(count, steps_done_.load(std::memory_order_acquire) - start));
     }
     if (out_state) *out_state = ReadState();
+    return stepped;
+  }
+
+  // Unblocks StepFrames and snapshot requests so the server thread can be joined.
+  void Cancel() {
+    cancelled_.store(true);
+    sim_cv_.notify_all();
   }
 
   bool QueueFightInputs(int side, const std::vector<InputHoldStep>& steps, bool replace) override {
@@ -217,16 +257,9 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     return inputs_.RemainingFrames(side);
   }
 
-  bool SendUiKey(std::string_view key, uint32_t hold_frames) override {
-    (void)key;
-    (void)hold_frames;
-    return false;  // no UI-key callback is wired up in the real game
-  }
-
   std::optional<std::string> GetCvar(std::string_view name) override {
-    const std::string value = rex::cvar::GetFlagByName(std::string(name));
-    if (value.empty()) return std::nullopt;
-    return value;
+    if (!rex::cvar::GetFlagInfo(name)) return std::nullopt;
+    return rex::cvar::GetFlagByName(name);
   }
 
   bool SetCvar(std::string_view name, std::string_view value, std::string* error) override {
@@ -264,12 +297,22 @@ class GameRuntimeBridge final : public IRuntimeBridge {
       if (error) *error = "length out of range";
       return false;
     }
-    if (uint64_t(guest_address) + length > 0xFFFF'FFFFull) {
+    const uint64_t end = uint64_t(guest_address) + length;
+    if (end > 0x1'0000'0000ull) {
       if (error) *error = "address range out of bounds";
       return false;
     }
-    out.resize(length);
-    std::memcpy(out.data(), GuestHost(base, guest_address), length);
+    // The physical heap sits at a host offset, so a range across its start is not contiguous on the host.
+    if (guest_address < kPhysicalHeapStart && end > kPhysicalHeapStart) {
+      if (error) *error = "address range crosses the physical heap start 0xE0000000";
+      return false;
+    }
+    const uint8_t* host = GuestHost(base, guest_address);
+    if (!HostRangeReadable(host, length)) {
+      if (error) *error = "address range is not mapped readable guest memory";
+      return false;
+    }
+    out.assign(host, host + length);
     return true;
   }
 
@@ -312,34 +355,31 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     return ReadLogTail(cb->active_log_file(), max_lines);
   }
 
-  bool TriggerLauncherPlay(std::string* error) override {
-    if (error) *error = "launcher play callback unavailable";
-    return false;  // no launcher-play callback is wired up in the real game
-  }
-
   void RequestQuit() override {
     const auto cb = SnapshotCallbacks();
     if (cb->request_quit) cb->request_quit();
   }
 
-  // Called from netplay_hook.cpp's FightStep hook. Services any pending snapshot command, enforces the pause/step
-  // gate, and injects queued P1/P2 inputs only on frames that actually advance.
+  // Called from netplay_hook.cpp's FightStep hook for offline fights. Services any pending snapshot command, enforces
+  // the pause/step gate, and sets queued P1/P2 inputs only on frames that actually advance.
   template <typename G>
-  bool OnFightStep(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls) {
+  FightStepAction OnFightStep(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls) {
     ServicePendingCommand<G>(ctx, base, calls);
 
+    if (step_in_flight_) {  // the stepped frame, its frame tail included, is complete
+      step_in_flight_ = false;
+      steps_done_.fetch_add(1, std::memory_order_release);
+    }
     if (paused_.load(std::memory_order_relaxed)) {
       uint32_t pending = step_pending_.load(std::memory_order_relaxed);
       while (pending > 0 && !step_pending_.compare_exchange_weak(pending, pending - 1, std::memory_order_relaxed)) {
       }
-      if (pending == 0) {
-        return true;  // freeze: skip the fight step and preserve queued inputs
-      }
-      step_consumed_.fetch_add(1, std::memory_order_relaxed);  // this call consumes one step token
+      if (pending == 0) return FightStepAction::kHold;  // queued inputs wait for a frame that advances
+      step_in_flight_ = true;
     }
 
-    WriteInjectedInputs<G>(base);
-    return false;
+    SetInjectedInputs<G>(ctx, base, calls);
+    return FightStepAction::kRun;
   }
 
  private:
@@ -351,8 +391,10 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   mutable std::mutex callbacks_mutex_;
   std::shared_ptr<const AppBridgeCallbacks> callbacks_;
   std::atomic<bool> paused_{false};
+  std::atomic<bool> cancelled_{false};
   std::atomic<uint32_t> step_pending_{0};
-  std::atomic<uint64_t> step_consumed_{0};
+  std::atomic<uint64_t> steps_done_{0};
+  bool step_in_flight_ = false;  // guest thread only
 
   mutable std::mutex input_mutex_;
   InputScriptQueue inputs_;
@@ -362,21 +404,19 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   PendingSimCommand sim_pending_;
   uint64_t next_sim_generation_ = 0;  // guarded by sim_mutex_
 
-  static void WriteInputWord(uint8_t* base, uint32_t table, uint32_t player, uint16_t word) {
-    const uint32_t entry = table + player * netplay::kInputEntryStride;
-    const uint32_t previous = LoadBE32(base, entry + netplay::kInputCurrentOffset);
-    StoreBE<uint32_t>(base, entry + netplay::kInputCurrentOffset, static_cast<uint32_t>(word));
-    StoreBE<uint32_t>(base, entry + netplay::kInputPreviousOffset, previous);
-  }
-
+  // Sets queued words through the game's own set-input command, as the rollback core does, so the pressed and
+  // released edges the input decode reads match the new word. The previous word is the one the fighter had last frame.
   template <typename G>
-  void WriteInjectedInputs(uint8_t* base) {
-    std::lock_guard lock(input_mutex_);
-    for (int side = 0; side < 2; ++side) {
-      const std::optional<uint16_t> word = inputs_.PopFrame(side);
-      if (!word) continue;
-      const uint32_t tables[] = {G::kInputTable, G::kControllerInputTable};
-      for (const uint32_t table : tables) WriteInputWord(base, table, uint32_t(side), *word);
+  void SetInjectedInputs(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls) {
+    std::optional<uint16_t> words[2];
+    {
+      std::lock_guard lock(input_mutex_);
+      for (int side = 0; side < 2; ++side) words[side] = inputs_.PopFrame(side);
+    }
+    if (!words[0] && !words[1]) return;
+    netplay::GuestSimulation<G> sim(ctx, base, calls);
+    for (uint32_t side = 0; side < 2; ++side) {
+      if (words[side]) sim.SetInput(side, *words[side], sim.TableWord(side, netplay::kInputCurrentOffset));
     }
   }
 
@@ -385,7 +425,7 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     PendingSimCommand cmd;
     {
       std::lock_guard lock(sim_mutex_);
-      if (sim_pending_.kind == SimCommand::kNone) return;
+      if (sim_pending_.kind == SimCommand::kNone || sim_pending_.done) return;
       cmd = std::move(sim_pending_);
       sim_pending_ = PendingSimCommand{};
     }
@@ -411,8 +451,12 @@ class GameRuntimeBridge final : public IRuntimeBridge {
         if (!cmd.ok) cmd.error = "restore failed (no active fight or bad blob)";
         break;
       case SimCommand::kChecksum:
-        cmd.checksum = sim.Checksum();
-        cmd.ok = true;
+        cmd.ok = netplay::PointerUsable(LoadBE32(base, G::kSnapshotPointer));
+        if (cmd.ok) {
+          cmd.checksum = sim.Checksum();
+        } else {
+          cmd.error = "no active fight to checksum";
+        }
         break;
       case SimCommand::kNone:
         break;
@@ -449,7 +493,10 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     {
       std::unique_lock lock(sim_mutex_);
       if (!sim_cv_.wait_for(lock, std::chrono::milliseconds(kCommandTimeoutMs),
-                            [this, generation] { return sim_pending_.done && sim_pending_.generation == generation; })) {
+                            [this, generation] {
+                              return cancelled_.load() || (sim_pending_.done && sim_pending_.generation == generation);
+                            }) ||
+          !sim_pending_.done || sim_pending_.generation != generation) {
         if (sim_pending_.generation == generation) {
           sim_pending_ = PendingSimCommand{};
         }
@@ -482,13 +529,13 @@ LoopbackServer* g_server = nullptr;  // guarded by g_lifecycle_mutex
 }  // namespace
 
 template <typename G>
-bool OnGameFightStep(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls) {
+FightStepAction OnGameFightStep(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls) {
   auto bridge = g_bridge.load();
-  if (!bridge) return false;
+  if (!bridge) return FightStepAction::kRun;
   return bridge->OnFightStep<G>(ctx, base, calls);
 }
 
-void OnGameFramePump() {
+void OnGamePresentedFrame() {
   auto dispatcher = g_dispatcher.load();
   auto bridge = g_bridge.load();
   if (!dispatcher || !bridge) return;
@@ -536,9 +583,12 @@ void StartGameTestRpc(AppBridgeCallbacks callbacks) {
 
 void StopGameTestRpc() {
   std::lock_guard lock(g_lifecycle_mutex);
-  // Wake any wait_until call BEFORE joining the LoopbackServer thread so Stop() never hangs.
+  // Wake any blocked wait_until, step_frames or snapshot call BEFORE joining the LoopbackServer thread.
   if (auto disp = g_dispatcher.load()) {
     disp->CancelWaiters();
+  }
+  if (auto bridge = g_bridge.load()) {
+    bridge->Cancel();
   }
   if (g_server) {
     g_server->Stop();
@@ -550,9 +600,10 @@ void StopGameTestRpc() {
   g_bridge.exchange(nullptr);
 }
 
-template bool OnGameFightStep<netplay::Base013Netplay>(PPCContext&, uint8_t*, const netplay::GuestCalls&);
+template FightStepAction OnGameFightStep<netplay::Base013Netplay>(PPCContext&, uint8_t*, const netplay::GuestCalls&);
 #if SSF2T_TITLE_UPDATE_IMAGE
-template bool OnGameFightStep<netplay::TitleUpdate023Netplay>(PPCContext&, uint8_t*, const netplay::GuestCalls&);
+template FightStepAction OnGameFightStep<netplay::TitleUpdate023Netplay>(PPCContext&, uint8_t*,
+                                                                         const netplay::GuestCalls&);
 #endif
 
 }  // namespace ssf2t::test_rpc

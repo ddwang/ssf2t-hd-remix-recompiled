@@ -74,7 +74,6 @@ bounds.
 | `step_frames` | `count` (1–3600) | `{stepped, state}` |
 | `queue_inputs` | `side` (0/1), `steps[]` (`{tokens[]\|word, frames}`), `replace`, `facing_right` | `{queued_frames, pending_frames}` |
 | `send_macro` | `side`, `macro`, `button`, `charge_frames`, `step_frames`, `replace`, `facing_right` | `{queued_frames, pending_frames}` |
-| `send_ui_key` | `key`, `hold_frames` | `{sent}` |
 | `clear_inputs` | `side` (-1/0/1) | `{cleared}` |
 | `get_input_queue` | – | `{p1_pending_frames, p2_pending_frames}` |
 | `wait_until` | `screen`, `fight_active`, `modal_open`, `min_frame`, `side`, `move_label`, `min_round_wins`, `timeout_ms` (≤60000) | `{matched, state}` |
@@ -91,13 +90,25 @@ bounds.
 | `read_guest_memory` | `address` (<2^32), `length` (1–65536) | `{address, length, hex}` |
 | `get_recent_logs` | `max_lines` (clamped to 1000) | `{lines[]}` |
 | `capture_frame` | optional `crop {x,y,width,height}`, `output_path`, `include_base64` | `{width, height, bytes, png_base64?}` |
-| `launcher_play` | – | `{triggered}` |
 | `request_quit` | – | `{quitting}` (game exits) |
 
 Macros: `qcf`, `qcb`, `dp`, `hcf`, `hcb`, `360`, `charge_bf`, `charge_du`,
 `super_qcf2`, `raging_demon`, `ashura_senku`. Event types emitted by the
 state-diff detector: `screen_changed`, `move_started`, `round_won`,
 `match_over`, `custom`.
+
+Behavior notes:
+
+- Test RPC drives offline fights only. During an online fight the rollback
+  core owns the simulation, so pause, stepping and input injection do
+  nothing.
+- `step_frames` steps only while paused and returns the number of frames it
+  actually advanced. Outside a fight it returns `0` after its timeout.
+- Injected input words use the game's pad bits: right `0x1`, left `0x2`,
+  down `0x4`, up `0x8`. Tokens `F` and `B` resolve from the fighter's facing.
+  Training mode's dummy (side 1) ignores pad input.
+- Events and `wait_until` advance once per presented frame.
+- `request_quit` exits the process immediately, as closing the window does.
 
 ## MCP tools
 
@@ -115,7 +126,6 @@ tools (every tool takes an optional `instance` name, default `"default"`):
 | `game_get_events` | `get_events` | Event queue since a sequence number |
 | `game_send_inputs` | `queue_inputs` | Frame-exact input timelines |
 | `game_send_macro` | `send_macro` | Motion macros (qcf, dp, …) |
-| `game_send_ui_key` | `send_ui_key` | Menu/UI key presses |
 | `game_clear_inputs` | `clear_inputs` | Drop queued inputs |
 | `game_pause` / `game_resume` / `game_step_frames` | matching methods | Deterministic stepping |
 | `game_save_snapshot` / `game_load_snapshot` / `game_list_snapshots` | matching methods | State snapshots |

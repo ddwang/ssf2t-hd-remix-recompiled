@@ -79,11 +79,12 @@ inline constexpr const char* ScreenKindName(ScreenKind screen) {
   return "unknown";
 }
 
-// Guest input word bits (matching netplay/input_route.h and character/evil_ryu_moves.h).
-inline constexpr uint16_t kDirUp = 0x0001;
-inline constexpr uint16_t kDirDown = 0x0002;
-inline constexpr uint16_t kDirLeft = 0x0004;
-inline constexpr uint16_t kDirRight = 0x0008;
+// Guest input word bits: the CPS pad order the game reads (character/akuma_navigation.cpp, MirrorDirections in
+// character/evil_ryu_moves.h), with buttons as netplay/input_route.h names them.
+inline constexpr uint16_t kDirRight = 0x0001;
+inline constexpr uint16_t kDirLeft = 0x0002;
+inline constexpr uint16_t kDirDown = 0x0004;
+inline constexpr uint16_t kDirUp = 0x0008;
 inline constexpr uint16_t kBtnLP = 0x0010;
 inline constexpr uint16_t kBtnMP = 0x0020;
 inline constexpr uint16_t kBtnHP = 0x0040;
@@ -215,13 +216,12 @@ class IRuntimeBridge {
   virtual GameStateSnapshot ReadState() = 0;
 
   virtual void SetPaused(bool paused) = 0;
-  virtual void StepFrames(uint32_t count, GameStateSnapshot* out_state) = 0;
+  // Steps a paused fight `count` frames and returns how many it stepped (0 when not paused or no fight is running).
+  virtual uint32_t StepFrames(uint32_t count, GameStateSnapshot* out_state) = 0;
 
   virtual bool QueueFightInputs(int side, const std::vector<InputHoldStep>& steps, bool replace) = 0;
   virtual void ClearFightInputs(int side) = 0;  // side < 0 clears both
   virtual size_t PendingFightInputFrames(int side) = 0;
-
-  virtual bool SendUiKey(std::string_view key, uint32_t hold_frames) = 0;
 
   virtual std::optional<std::string> GetCvar(std::string_view name) = 0;
   virtual bool SetCvar(std::string_view name, std::string_view value, std::string* error) = 0;
@@ -237,7 +237,6 @@ class IRuntimeBridge {
   virtual bool CaptureFrame(FrameImage& out, std::string* error) = 0;
   virtual std::vector<std::string> GetRecentLogs(size_t max_lines) = 0;
 
-  virtual bool TriggerLauncherPlay(std::string* error) = 0;
   virtual void RequestQuit() = 0;
 };
 

@@ -67,7 +67,7 @@ class FakeRuntimeBridge final : public IRuntimeBridge {
     state_.paused = paused;
   }
 
-  void StepFrames(uint32_t count, GameStateSnapshot* out_state) override {
+  uint32_t StepFrames(uint32_t count, GameStateSnapshot* out_state) override {
     std::vector<GameStateSnapshot> ticks;
     {
       std::lock_guard<std::mutex> lock(mu_);
@@ -86,6 +86,7 @@ class FakeRuntimeBridge final : public IRuntimeBridge {
     if (dispatcher_) {
       for (const auto& s : ticks) dispatcher_->OnFrameTick(s);
     }
+    return count;
   }
 
   bool QueueFightInputs(int side, const std::vector<InputHoldStep>& steps, bool replace) override {
@@ -101,13 +102,6 @@ class FakeRuntimeBridge final : public IRuntimeBridge {
   size_t PendingFightInputFrames(int side) override {
     std::lock_guard<std::mutex> lock(mu_);
     return input_queue_.RemainingFrames(side);
-  }
-
-  bool SendUiKey(std::string_view key, uint32_t hold_frames) override {
-    std::lock_guard<std::mutex> lock(mu_);
-    last_ui_key_ = std::string(key);
-    last_ui_hold_ = hold_frames;
-    return !key.empty();
   }
 
   std::optional<std::string> GetCvar(std::string_view name) override {
@@ -189,20 +183,11 @@ class FakeRuntimeBridge final : public IRuntimeBridge {
     return opts_.log_lines;
   }
 
-  bool TriggerLauncherPlay(std::string* error) override {
-    (void)error;
-    launcher_play_called_ = true;
-    return true;
-  }
-
   void RequestQuit() override {
     quit_called_ = true;
     if (opts_.on_quit) opts_.on_quit();
   }
 
-  std::string last_ui_key_;
-  uint32_t last_ui_hold_ = 0;
-  bool launcher_play_called_ = false;
   bool quit_called_ = false;
 
  private:

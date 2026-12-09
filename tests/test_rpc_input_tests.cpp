@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "character/evil_ryu_moves.h"
 #include "test_rpc/contracts.h"
 #include "test_rpc/input_script.h"
 
@@ -18,6 +19,14 @@ void Check(bool cond, const char* what) {
   if (cond) return;
   std::printf("FAIL: %s\n", what);
   ++g_failures;
+}
+
+// The symbolic checks below pass for any bit layout, so pin the layout to the game's own pad code.
+void TestDirectionBitsMatchGuestPad() {
+  Check(ssf2t::character::MirrorDirections(kDirLeft) == kDirRight, "left/right are the bits the guest mirrors");
+  Check(ssf2t::character::MirrorDirections(kDirRight) == kDirLeft, "right mirrors to left");
+  Check(ssf2t::character::MirrorDirections(kDirUp | kDirDown) == (kDirUp | kDirDown), "up/down never mirror");
+  Check(kDirRight == 0x1 && kDirLeft == 0x2 && kDirDown == 0x4 && kDirUp == 0x8, "CPS pad order R/L/D/U");
 }
 
 void TestParseInputTokens() {
@@ -176,6 +185,7 @@ void TestInputScriptQueue() {
 }  // namespace
 
 int main() {
+  TestDirectionBitsMatchGuestPad();
   TestParseInputTokens();
   TestCompileMotionMacros();
   TestInputScriptQueue();
