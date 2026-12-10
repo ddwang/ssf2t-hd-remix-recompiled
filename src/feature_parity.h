@@ -225,6 +225,7 @@ inline constexpr Feature kFeatures[] = {
      "src/crash_report.cpp:HandleUnhandledException", "src/crash_report.cpp:InstallPosixHandlers",
      "tests/crash_report_tests.cpp,tests/log_filter_tests.cpp,tests/diagnostics_tests.cpp,tests/active_log_tests.cpp", "Detailed logging"},
     {"Relaunch", "", "", "", "", "", "", "", "src/relaunch_command.h", "", "", "", "", "tests/relaunch_tests.cpp"},
+    // Compiled, but the launcher does not start it (kSelfUpdater).
     {"Self-updater", "", "", "", "", "", "", "",
      "src/update_config.cpp,src/updater/update_controller.cpp,src/updater/update_platform.cpp,"
      "src/updater/update_job.cpp,src/updater/update_paths.cpp,src/updater/update_zip.cpp,src/updater/update_ui.cpp,"

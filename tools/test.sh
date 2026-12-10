@@ -331,7 +331,7 @@ SUITES=(
   "GPU fence wait|ssf2t_gpu_fence_wait_tests|$A_DISP"
   "achievements|ssf2t_achievement_tests|$A_ACH"
   "achievement metadata (real game files)|ssf2t_achievement_metadata_tests|$A_ACH"
-  "updater (release JSON, ZIP, staging, rollback, AppImage target)|ssf2t_update_tests|$A_UPD;$A_DATA"
+  "updater (release JSON, ZIP, staging, AppImage target)|ssf2t_update_tests|$A_UPD;$A_DATA"
   "log path|ssf2t_log_path_tests|$A_DATA"
   "guest clock|ssf2t_guest_clock_tests|$A_CORE"
   "file dialog|ssf2t_file_dialog_tests|$A_CORE"

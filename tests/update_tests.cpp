@@ -1,4 +1,4 @@
-// Updater tests: semantic versions, release parsing, SHA-256, ZIP path safety, staging validation, jobs and rollback.
+// Updater tests: semantic versions, release parsing, SHA-256, ZIP path safety, staging validation and jobs.
 
 #include <chrono>
 #include <cstdio>
