@@ -18,6 +18,7 @@
 #include <thread>
 #include <vector>
 
+#include <rex/chrono/clock.h>
 #include <rex/cvar.h>
 #include <rex/logging.h>
 #include <rex/memory/utils.h>
@@ -403,6 +404,7 @@ class GameRuntimeBridge final : public IRuntimeBridge {
       const uint32_t frame = LoadBE32(base, G::kFrameCounter) - 1;
       StoreBE32(base, G::kFrameCounter, frame);
       held_frame_.store(frame);
+      RestartPace<G>(base);
     } else {
       held_frame_.store(kNoHeldFrame);
     }
@@ -414,6 +416,17 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   }
 
  private:
+  // The frame tail runs undrawn frames until the frames it counted match the time on its timer. Restart both on a held
+  // frame, as the game does on each frame of its own pause; otherwise the fight runs fast after a resume to make up
+  // for the time it was held. The timer is {f64 seconds per tick, u64 start tick}.
+  template <typename G>
+  static void RestartPace(uint8_t* base) {
+    constexpr uint64_t kTimerTickSeconds = 0x3E55798EE2308C3A;  // 1 / 50 MHz
+    if (LoadBE64(base, G::kPaceTimer) != kTimerTickSeconds) return;  // not the timer: leave it alone
+    StoreBE32(base, G::kPaceCounter, 0);
+    StoreBE64(base, G::kPaceTimer + 8, rex::chrono::Clock::QueryGuestTickCount());
+  }
+
   std::shared_ptr<const AppBridgeCallbacks> SnapshotCallbacks() const {
     std::lock_guard lock(callbacks_mutex_);
     return callbacks_;

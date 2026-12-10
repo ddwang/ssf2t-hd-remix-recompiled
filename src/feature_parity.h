@@ -338,7 +338,7 @@ inline constexpr Feature kFeatures[] = {
      "", "", "", "", "", "src/netplay/determinism.cpp", "", "", "", "", "tests/netplay_guest_tests.cpp"},
     {"Rollback: fight loop and pacing",
      "Netplay::kCallback,Netplay::kSimStep,Netplay::kEffectsGate,Netplay::kFightLoop,Netplay::kFrameCounter,"
-     "Netplay::kPaceCounter,Netplay::kNetActive,Netplay::kNetActiveQuery,Netplay::kFrameTailNetCheck,"
+     "Netplay::kPaceCounter,Netplay::kPaceTimer,Netplay::kNetActive,Netplay::kNetActiveQuery,Netplay::kFrameTailNetCheck,"
      "Netplay::kFramePump",
      "Netplay::kSimStep,Netplay::kEffectsGate,Netplay::kNetActiveQuery,Netplay::kFramePump",
      "kNetplayDeterminismSetting,kNetplayRoleSetting,kNetplayPeerAddressSetting", "", "", "", "",

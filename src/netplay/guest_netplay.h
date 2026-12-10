@@ -88,6 +88,7 @@ struct Base013Netplay {
   static constexpr uint32_t kButtonConfigA = 0x83CA6D2C;
   static constexpr uint32_t kButtonConfigB = 0x83CD5158;
   static constexpr uint32_t kPaceCounter = 0x83E37F5C;
+  static constexpr uint32_t kPaceTimer = 0x83E37FC8;
   static constexpr uint32_t kDrawListLow = 0x83BE2E80;
   static constexpr uint32_t kDrawListHigh = 0x83BE5C80;
 
@@ -169,6 +170,7 @@ struct TitleUpdate023Netplay {
   static constexpr uint32_t kButtonConfigA = 0x83CA7244;
   static constexpr uint32_t kButtonConfigB = 0x83CD5670;
   static constexpr uint32_t kPaceCounter = 0x83E38474;
+  static constexpr uint32_t kPaceTimer = 0x83E384E0;
   static constexpr uint32_t kDrawListLow = 0x83BE2F00;
   static constexpr uint32_t kDrawListHigh = 0x83BE5D00;
 
