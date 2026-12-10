@@ -338,7 +338,7 @@ inline constexpr Feature kFeatures[] = {
      "", "", "", "", "", "src/netplay/determinism.cpp", "", "", "", "", "tests/netplay_guest_tests.cpp"},
     {"Rollback: fight loop and pacing",
      "Netplay::kCallback,Netplay::kSimStep,Netplay::kEffectsGate,Netplay::kFightLoop,Netplay::kFrameCounter,"
-     "Netplay::kPaceCounter,Netplay::kNetActive,Netplay::kNetActiveQuery,Netplay::kFrameTailNetCheck,"
+     "Netplay::kPaceCounter,Netplay::kPaceTimer,Netplay::kNetActive,Netplay::kNetActiveQuery,Netplay::kFrameTailNetCheck,"
      "Netplay::kFramePump",
      "Netplay::kSimStep,Netplay::kEffectsGate,Netplay::kNetActiveQuery,Netplay::kFramePump",
      "kNetplayDeterminismSetting,kNetplayRoleSetting,kNetplayPeerAddressSetting", "", "", "", "",
@@ -414,6 +414,12 @@ inline constexpr GateReview kGateReviews[] = {
 // Source files that serve every feature and belong to none of them.
 inline constexpr GateReview kSupportFiles[] = {
     {"src/main.cpp", "program entry"},
+};
+
+// Developer tooling outside the product: a CMake option builds it, off by default and refused by release packaging, so
+// it adds no feature, setting or message a player can reach. The parity scans skip every source under these folders.
+inline constexpr GateReview kDeveloperToolFolders[] = {
+    {"src/test_rpc/", "the loopback Test RPC automation server, built only with SSF2T_ENABLE_TEST_RPC=ON"},
 };
 
 // Source files whose text may say a feature is unavailable: each ties the message to the state of the player's

@@ -35,6 +35,9 @@
 #include "input_activity.h"
 #include "netplay_runtime.h"
 #include "settings.h"
+#ifdef SSF2T_ENABLE_TEST_RPC
+#include "test_rpc/game_bridge.h"
+#endif
 #include "window_title.h"
 
 namespace {
@@ -301,4 +304,7 @@ REX_HOOK_RAW(__imp__VdSwap) {
   rex::ppc::HostToGuestFunction<rex::kernel::xboxkrnl::VdSwap_entry>(ctx, base);
   CountGuestFrame();
   ssf2t::PumpNetplayNetwork(base);
+#ifdef SSF2T_ENABLE_TEST_RPC
+  ssf2t::test_rpc::OnGamePresentedFrame();
+#endif
 }

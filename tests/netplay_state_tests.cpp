@@ -345,6 +345,7 @@ void TestStaticMappings() {
   CHECK(Base013Netplay::kRngState + 4 == 0x83C33940);
   CHECK(TitleUpdate023Netplay::kSideOrder == 0x83C19CCC && Base013Netplay::kSideOrder == 0x83C19C4C);
   CHECK(TitleUpdate023Netplay::kPaceCounter == 0x83E38474 && Base013Netplay::kPaceCounter == 0x83E37F5C);
+  CHECK(TitleUpdate023Netplay::kPaceTimer == 0x83E384E0 && Base013Netplay::kPaceTimer == 0x83E37FC8);
   CHECK(TitleUpdate023Netplay::kSideSetup == 0x82318558 && Base013Netplay::kSideSetup == 0x82318618);
   CHECK(TitleUpdate023Netplay::kRandStep == 0x823E23C8 && Base013Netplay::kRandStep == 0x823E1CF0);
 }

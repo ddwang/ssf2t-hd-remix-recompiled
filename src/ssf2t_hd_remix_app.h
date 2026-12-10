@@ -61,6 +61,9 @@
 #include "trg/game_helpers.h"
 #include "user_data.h"
 #include "window_host.h"
+#ifdef SSF2T_ENABLE_TEST_RPC
+#include "test_rpc/game_bridge.h"
+#endif
 
 namespace ssf2t {
 
@@ -189,6 +192,9 @@ class SuperStreetFighterApp : public rex::ReXApp {
       return defaults;
     }
     REXLOG_INFO("Launcher shown");
+#ifdef SSF2T_ENABLE_TEST_RPC
+    test_rpc::StartGameTestRpc(MakeTestRpcCallbacks(/*launcher_open=*/true));
+#endif
     LauncherCallbacks callbacks;
     callbacks.play = [this, resume, defaults] {
       app_context().CallInUIThreadDeferred([this, resume, defaults] {
@@ -311,9 +317,15 @@ class SuperStreetFighterApp : public rex::ReXApp {
       }
       SetAchievementsOpener([this] { app_context().CallInUIThreadDeferred([this] { OpenAchievements(); }); });
     }
+#ifdef SSF2T_ENABLE_TEST_RPC
+    test_rpc::StartGameTestRpc(MakeTestRpcCallbacks(/*launcher_open=*/false));
+#endif
   }
 
   void OnShutdown() override {
+#ifdef SSF2T_ENABLE_TEST_RPC
+    test_rpc::StopGameTestRpc();
+#endif
     // ReXApp destroys the window before the runtime; the input drivers must detach while it still exists.
     if (auto* input = runtime() ? runtime()->input_system() : nullptr) {
       input->Shutdown();
@@ -356,6 +368,38 @@ class SuperStreetFighterApp : public rex::ReXApp {
   }
 
  private:
+#ifdef SSF2T_ENABLE_TEST_RPC
+  // Builds the callback bundle the dev-only Test RPC bridge uses to reach back into the app. The launcher and the game
+  // each install their own bundle, so whether the launcher is open is fixed per bundle and never read across threads.
+  test_rpc::AppBridgeCallbacks MakeTestRpcCallbacks(bool launcher_open) {
+    test_rpc::AppBridgeCallbacks callbacks;
+    callbacks.guest = guest_;
+    callbacks.native_window_handle = [this] {
+      return window() ? static_cast<void*>(window()->GetNativeWindowHandle()) : nullptr;
+    };
+    callbacks.read_overlays = [this, launcher_open] {
+      test_rpc::OverlayState overlays;
+      overlays.launcher_open = launcher_open;
+      overlays.modal_open = ModalDialog::AnyOpen();
+      overlays.achievements_open = achievements_ != nullptr;
+      overlays.move_overlay_enabled = REXCVAR_GET(ssf2t_show_move_overlay);
+      overlays.infinite_time_active =
+          InfiniteTimeActive(REXCVAR_GET(ssf2t_infinite_time), REXCVAR_GET(ssf2t_online_enabled));
+      return overlays;
+    };
+    callbacks.active_log_file = [] { return ActiveLogFile(); };
+    // Ends the process as a window close does: once the guest runs, an orderly shutdown can wait forever on it.
+    callbacks.request_quit = [this] {
+      app_context().CallInUIThreadDeferred([] {
+        REXLOG_INFO("Test RPC quit requested, hard-exiting process.");
+        PrepareHardExit();
+        std::_Exit(0);
+      });
+    };
+    return callbacks;
+  }
+#endif
+
   // Before the launcher: its Online page and the online service ask which fighters this install can offer.
   void SetUpCharacterPackages() {
     const std::filesystem::path packages = character::CharacterPackageFolder(rex::filesystem::GetExecutableFolder());
