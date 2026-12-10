@@ -64,6 +64,8 @@ def generate(force):
     template = (CONFIG / "manifest.template.toml").read_text()
     manifest = WORK / "manifest.toml"
     manifest.write_text(template.replace("@ROOT@", json.dumps(str(ROOT), ensure_ascii=False)[1:-1]))
+    # Shards of an earlier run that this run does not write would otherwise be copied into generated/base.
+    shutil.rmtree(WORK / "raw", ignore_errors=True)
     log = WORK / "codegen.log"
     with log.open("w") as stream:
         status = subprocess.run([REXGLUE, "codegen", "--ignore-stamp", manifest], cwd=WORK,
