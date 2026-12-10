@@ -20,7 +20,6 @@ $APP_ID.desktop
 usr/bin/$BIN_NAME
 usr/bin/$BIN_NAME.toml
 usr/bin/assets/launcher/header-art.png
-usr/bin/assets/launcher/sponsor-heart.png
 usr/bin/librexgpu-xenos.so
 usr/bin/librexruntime.so
 usr/lib/libgcc_s.so.1
@@ -132,7 +131,7 @@ stage_appdir() {  # appdir bin_dir symbols_dir source_tree
   mkdir -p "$appdir/usr/bin/assets/launcher" "$appdir/usr/bin/assets/characters" "$appdir/usr/lib" "$doc" "$symbols"
   cp "$bin/librexruntime.so" "$bin/librexgpu-xenos.so" "$bin/$BIN_NAME.toml" "$appdir/usr/bin/"
   strip --strip-unneeded "$appdir/usr/bin/librexruntime.so" "$appdir/usr/bin/librexgpu-xenos.so"
-  cp "$bin/assets/launcher/header-art.png" "$bin/assets/launcher/sponsor-heart.png" "$appdir/usr/bin/assets/launcher/"
+  cp "$bin/assets/launcher/header-art.png" "$appdir/usr/bin/assets/launcher/"
   for package in $CHARACTER_PACKAGES; do
     cp "$bin/assets/characters/$package" "$appdir/usr/bin/assets/characters/"
   done
@@ -166,7 +165,7 @@ stage_appdir() {  # appdir bin_dir symbols_dir source_tree
   cp "$icons/app-icon-256.png" "$appdir/.DirIcon"
   chmod 755 "$appdir/AppRun" "$appdir/usr/bin/$BIN_NAME"
   chmod 644 "$appdir/"*.desktop "$appdir/"*.png "$appdir/.DirIcon" "$appdir/usr/bin/"*.so \
-    "$appdir/usr/bin/$BIN_NAME.toml" "$appdir/usr/bin/assets/launcher/header-art.png" "$appdir/usr/bin/assets/launcher/sponsor-heart.png" \
+    "$appdir/usr/bin/$BIN_NAME.toml" "$appdir/usr/bin/assets/launcher/header-art.png" \
     "$appdir/usr/bin/assets/characters/"* "$appdir/usr/lib/"* "$doc/"*
   find "$theme" -type f -exec chmod 644 {} +
 }
