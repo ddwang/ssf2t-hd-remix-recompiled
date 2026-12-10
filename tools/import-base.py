@@ -42,7 +42,7 @@ if __name__ == "__main__":
     parser.add_argument("package", type=Path)
     source = parser.parse_args().package.resolve(strict=True)
     game = ROOT / "game"
-    if any((game / name).resolve() in source.parents for name in ("extracted", "game-install-temp", "game-install-backup")):
+    if any(source.is_relative_to((game / name).resolve()) for name in ("extracted", "game-install-temp", "game-install-backup")):
         parser.error("Move the source package outside the installation folders first.")
     work = ROOT / "out/import-base"
     work.mkdir(parents=True, exist_ok=True)
