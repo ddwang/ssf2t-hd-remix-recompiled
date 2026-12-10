@@ -662,7 +662,7 @@ add_executable(ssf2t_localization_tests EXCLUDE_FROM_ALL tests/localization_test
     src/localization/arcade_quotes.cpp src/localization/arcade_quotes_patch.cpp
     src/localization/baked_texture.cpp src/localization/pt_br_baked_textures.cpp
     src/localization/game_text.cpp src/localization/pt_br_game_text.cpp
-    src/localization/ui_text.cpp src/localization/pt_br_ui_text.cpp
+    src/localization/ui_text.cpp src/localization/pt_br_ui_text.cpp src/online/websocket.cpp
     src/updater/third_party/miniz/miniz.c)
 target_include_directories(ssf2t_localization_tests PRIVATE src)
 target_compile_definitions(ssf2t_localization_tests PRIVATE SSF2T_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

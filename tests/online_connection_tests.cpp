@@ -803,6 +803,12 @@ int main() {
   CHECK(LobbyUrlFromInput("wss://example.test/lobby", error) == "wss://example.test/lobby");
   CHECK(LobbyUrlFromInput("https://", error).empty() && !error.empty());
   CHECK(LobbyUrlFromInput("   ", error).empty() && error.empty());
+  // Scheme and host case and the default port do not make another lobby (another profile folder).
+  CHECK(LobbyUrlFromInput("HTTPS://SSF2T-Lobby.SauloBenigno.Workers.Dev:443", error) == kDefaultServiceUrl);
+  CHECK(LobbyUrlFromInput("WSS://Example.Test:443/Lobby", error) == "wss://example.test/Lobby");
+  CHECK(LobbyUrlFromInput("ws://127.0.0.1:80", error) == "ws://127.0.0.1/");
+  CHECK(LobbyUrlFromInput("http://127.0.0.1:8791", error) == kLocalServiceUrl);
+  CHECK(LobbyUrlFromInput("wss://example.test:80/", error) == "wss://example.test:80/");
   TestRelayMakesOnlinePlayReady();
   TestReadyOnlyWhenTheServiceAndDirectConnectionsAreVerified();
   TestServiceProblems();

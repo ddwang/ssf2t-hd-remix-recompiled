@@ -460,6 +460,10 @@ Separate servers with commas. Enter off to disable STUN.	Separe os servidores co
 UPnP	UPnP
 Select Use address to switch lobbies.	Selecione Usar endereço para trocar de lobby.
 Enter a WebSocket address without spaces or fragments.	Insira um endereço WebSocket sem espaços ou fragmentos.
+the online service address must start with ws:// or wss://	o endereço do serviço online deve começar com ws:// ou wss://
+the online service address has an invalid port	o endereço do serviço online tem uma porta inválida
+the online service address has no host	o endereço do serviço online não tem host
+the online service address has an invalid host	o endereço do serviço online tem um host inválido
 Your friend code	Seu código de amigo
 Not available right now	Indisponível no momento
 Secret characters	Personagens secretos

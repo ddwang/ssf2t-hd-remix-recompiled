@@ -32,6 +32,7 @@
 #include "localization/game_text_guest.h"
 #include "localization/ui_text.h"
 #include "menu_text.h"
+#include "online/websocket.h"
 #include "updater/third_party/miniz/miniz.h"
 
 #ifndef SSF2T_SOURCE_DIR
@@ -508,6 +509,13 @@ void TestUiTableShape() {
   ssf2t::localization::SetActiveLanguage("pt-BR");
   for (const auto& row : table.rows) {
     Check(std::string_view(ssf2t::Tr(row.english.c_str())) == row.text, "Tr('" + row.english + "') returns the pt-BR text");
+  }
+  // The Online page shows the lobby address error through Tr(error), which the literal scan below cannot see.
+  for (const char* input : {"lobby.example.test", "wss://", "wss://host:99999/", "wss://bad_host/", "wss://a b/"}) {
+    std::string error;
+    ssf2t::online::LobbyUrlFromInput(input, error);
+    Check(!error.empty() && std::string_view(ssf2t::Tr(error.c_str())) != error,
+          std::string("the lobby address error for '") + input + "' has a pt-BR text: " + error);
   }
   ssf2t::localization::SetActiveLanguage("en-US");
 }

@@ -1,5 +1,6 @@
 #include "online/websocket.h"
 
+#include <cctype>
 #include <cstdlib>
 
 namespace ssf2t::online {
@@ -45,11 +46,21 @@ std::string LobbyUrlFromInput(std::string input, std::string& error) {
   const auto first = input.find_first_not_of(" \t\r\n");
   if (first == std::string::npos) return {};
   input = input.substr(first, input.find_last_not_of(" \t\r\n") - first + 1);
+  const auto lower = [](std::string text) {
+    for (char& c : text) c = char(std::tolower(static_cast<unsigned char>(c)));
+    return text;
+  };
+  if (const size_t scheme = input.find("://"); scheme != std::string::npos) {
+    input.replace(0, scheme, lower(input.substr(0, scheme)));
+  }
   if (input.starts_with("https://") || input.starts_with("http://")) input.replace(0, 4, "ws");
   WsUrl parsed;
   if (!parse_ws_url(input, parsed, &error)) return {};
-  if (parsed.path == "/" && !input.ends_with('/')) input += '/';
-  return input;
+  // One spelling per lobby: the saved address names the lobby's profile folder (LobbyProfileDirectory), so
+  // HTTPS://Host:443 must land on the same identity as https://host.
+  const bool default_port = parsed.port == (parsed.tls ? 443 : 80);
+  return std::string(parsed.tls ? "wss://" : "ws://") + lower(parsed.host) +
+         (default_port ? "" : ":" + std::to_string(parsed.port)) + parsed.path;
 }
 
 }  // namespace ssf2t::online
