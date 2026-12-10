@@ -241,6 +241,16 @@ void CancelSessionLogHandoff() {
   ClearInheritedSession();
 }
 
+std::vector<std::string> SessionLogHandoffEnvironment() {
+  std::vector<std::string> entries;
+#if !defined(_WIN32)
+  for (const char* name : {kSessionLogVariable, kSessionParentVariable}) {
+    if (const char* value = std::getenv(name); value && *value) entries.push_back(std::string(name) + "=" + value);
+  }
+#endif
+  return entries;
+}
+
 std::optional<std::filesystem::path> TakeInheritedSessionLog(
     const std::vector<std::filesystem::path>& allowed_folders) {
   std::filesystem::path file;

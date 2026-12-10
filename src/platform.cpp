@@ -170,7 +170,7 @@ SDL_Window* LauncherWindow() {
 bool RelaunchMacBundle(const std::filesystem::path& bundle, const std::vector<std::string>& args, std::string& error) {
   std::error_code ec;
   const auto cwd = std::filesystem::current_path(ec);
-  auto command = MakeMacBundleRelaunchCommand(bundle.string(), args, cwd.string());
+  auto command = MakeMacBundleRelaunchCommand(bundle.string(), args, cwd.string(), SessionLogHandoffEnvironment());
   auto argv = trg::update::SpawnPointers(command.argv);
 
   pid_t pid = 0;
