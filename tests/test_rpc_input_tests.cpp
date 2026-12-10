@@ -48,7 +48,10 @@ void TestParseInputTokens() {
 
   auto w6 = ParseInputTokens({"3k", "start"}, true, &err);
   Check(w6.has_value() && *w6 == (kBtnLK | kBtnMK | kBtnHK | kBtnStart), "3K+START");
-  Check(w6.has_value() && *w6 == 0x8700, "START is the guest's 0x8000 bit");
+  // The guest's own values, so a wrong constant fails here.
+  Check(kBtnLP == 0x10 && kBtnMP == 0x20 && kBtnHP == 0x40, "punch bits");
+  Check(kBtnLK == 0x80 && kBtnMK == 0x100 && kBtnHK == 0x200, "kick bits");
+  Check(kBtnStart == 0x8000, "START bit");
 
   auto w7 = ParseInputTokens({"N"}, true, &err);
   Check(w7.has_value() && *w7 == 0, "N -> 0");

@@ -79,8 +79,9 @@ inline constexpr const char* ScreenKindName(ScreenKind screen) {
   return "unknown";
 }
 
-// Guest input word bits: the CPS pad order the game reads (character/akuma_navigation.cpp, MirrorDirections in
-// character/evil_ryu_moves.h), with buttons as netplay/input_route.h names them.
+// Guest input word bits: the directions are the CPS pad order the game reads (character/akuma_navigation.cpp,
+// MirrorDirections in character/evil_ryu_moves.h). The kicks follow the punches here (checked live); the game moves
+// them to 0x100, 0x200 and 0x400 in the fighter's own input history, where kAllKicks in evil_ryu_moves.h reads them.
 inline constexpr uint16_t kDirRight = 0x0001;
 inline constexpr uint16_t kDirLeft = 0x0002;
 inline constexpr uint16_t kDirDown = 0x0004;
@@ -88,9 +89,9 @@ inline constexpr uint16_t kDirUp = 0x0008;
 inline constexpr uint16_t kBtnLP = 0x0010;
 inline constexpr uint16_t kBtnMP = 0x0020;
 inline constexpr uint16_t kBtnHP = 0x0040;
-inline constexpr uint16_t kBtnLK = 0x0100;
-inline constexpr uint16_t kBtnMK = 0x0200;
-inline constexpr uint16_t kBtnHK = 0x0400;
+inline constexpr uint16_t kBtnLK = 0x0080;
+inline constexpr uint16_t kBtnMK = 0x0100;
+inline constexpr uint16_t kBtnHK = 0x0200;
 inline constexpr uint16_t kBtnStart = 0x8000;  // the pad poll sets it for Start and the input decode tests it
 
 struct FighterState {

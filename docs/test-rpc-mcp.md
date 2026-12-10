@@ -106,7 +106,8 @@ Behavior notes:
   actually advanced. Outside a fight it returns `0` after its timeout.
 - While paused, the state's `frame` stays put, and each stepped frame adds one.
 - Injected input words use the game's pad bits: right `0x1`, left `0x2`,
-  down `0x4`, up `0x8`, Start `0x8000`. Tokens `F` and `B` resolve from the
+  down `0x4`, up `0x8`, LP `0x10`, MP `0x20`, HP `0x40`, LK `0x80`,
+  MK `0x100`, HK `0x200`, Start `0x8000`. Tokens `F` and `B` resolve from the
   fighter's facing. An injected Start does not open the pause menu.
   Training mode's dummy (side 1) ignores pad input. When a side's queued
   inputs run out, it gets no buttons for two more frames, so the game sees
