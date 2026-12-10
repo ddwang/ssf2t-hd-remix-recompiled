@@ -130,6 +130,7 @@ if ($python) {
     Skip-Check 'codegen scanner verify (TU023 image)' @('TU023') 'python not found'
 }
 Invoke-Check 'guest symbol prefix (base013_/tu023_)' @('Base013', 'TU023', 'Hooks and patches') { & (Join-Path $PSScriptRoot 'test-guest-code.ps1') }
+Invoke-Check 'executable manifest check cases' @('Packaging structure', 'Windows platform paths') { & (Join-Path $PSScriptRoot 'test-exe-manifest.ps1') }
 Invoke-Check 'release folder check cases' @('Packaging structure', 'Windows platform paths') { & (Join-Path $PSScriptRoot 'test-release-check.ps1') }
 Invoke-Check 'character packages (list, staging, consumers, release scripts, documents)' @('Packaging structure') { & (Join-Path $PSScriptRoot 'test-character-packages.ps1') }
 Invoke-Check 'online instance script' @('Online protocol') { & (Join-Path $PSScriptRoot 'test-online-instance.ps1') }

@@ -35,6 +35,7 @@ $Packaging = Join-Path $Root 'packaging'
 $SdkRoot = Join-Path $Root 'tools\rexglue\win-amd64'
 . (Join-Path $PSScriptRoot 'rexruntime-patch.ps1')
 . (Join-Path $PSScriptRoot 'character-packages.ps1')
+. (Join-Path $PSScriptRoot 'exe-manifest.ps1')
 
 $Utf8NoBom = New-Object System.Text.UTF8Encoding $false
 $ProgramFiles = @('ssf2t_hd_remix.exe', 'rexruntime.dll', 'rexgpu-xenos.dll', 'ssf2t_hd_remix.toml')
@@ -170,14 +171,14 @@ $readmeFile = if ($BaseOnly) { 'windows\README-base.txt' } else { 'README.txt' }
 $readme = (Get-Content (Join-Path $Packaging $readmeFile) -Raw).Replace('@VERSION@', $Version) -replace "\r?\n", "`r`n"
 [IO.File]::WriteAllText((Join-Path $Stage 'README.txt'), $readme, $Utf8NoBom)
 
-# Application identity: the version and name in the executable, the PerMonitorV2 manifest and no debug runtime.
+# Application identity: the version and name in the executable, its manifest (asInvoker once, PerMonitorV2) and no debug runtime.
 $exe = Join-Path $Stage 'ssf2t_hd_remix.exe'
 $info = (Get-Item $exe).VersionInfo
 $identity = @()
 if ($info.ProductVersion -ne $Version -or $info.FileVersion -ne $Version) { $identity += "ssf2t_hd_remix.exe reports version $($info.FileVersion) / $($info.ProductVersion), not $Version" }
 if ($info.ProductName -ne 'Super Street Fighter II Turbo HD Remix') { $identity += "ssf2t_hd_remix.exe product name is '$($info.ProductName)'" }
 $exeText = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($exe))
-if ($exeText.IndexOf('PerMonitorV2', [StringComparison]::Ordinal) -lt 0) { $identity += 'ssf2t_hd_remix.exe has no PerMonitorV2 manifest' }
+foreach ($problem in Test-ExeManifest (Get-ExeManifest $exe)) { $identity += "ssf2t_hd_remix.exe: $problem" }
 foreach ($debugDll in 'ucrtbased.dll', 'vcruntime140d.dll', 'msvcp140d.dll', 'rexruntimed.dll', 'rexruntimerd.dll', 'rexgpu-xenosd.dll', 'rexgpu-xenosrd.dll') {
     if ($exeText.IndexOf($debugDll, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $identity += "ssf2t_hd_remix.exe refers to $debugDll" }
 }

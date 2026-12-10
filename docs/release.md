@@ -18,6 +18,8 @@ The character packages of Evil Ryu and Violent Ken come from `assets\characters`
 
 `tools\test-release-check.ps1` (part of `tools\test.ps1`) runs the scanner against staged folders that each add one forbidden item.
 
+`package-release.ps1` also reads the application manifest (`RT_MANIFEST`) of `ssf2t_hd_remix.exe` and refuses it unless it parses, asks for `asInvoker` exactly once without the `ms_asmv1:` block lld-link adds when `/MANIFESTUAC:NO` is missing, and declares `PerMonitorV2`. `tools\test-exe-manifest.ps1` (part of `tools\test.ps1`) tests that check; pass `-Exe` to run it on a build.
+
 ### Build a Windows base-game preview
 
 To package version 0.0.1.3 with the original roster, run the following command from a Windows checkout with your base game in `game\extracted`.
