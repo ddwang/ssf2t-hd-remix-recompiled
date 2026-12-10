@@ -13,7 +13,8 @@ function Check([string]$Name, [bool]$Ok, [string]$Detail = '') {
     if ($Ok) { Write-Host "  ok   $Name" } else { Write-Host "  FAIL $Name $Detail"; $script:failures++ }
 }
 
-$trust = '<trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo>'
+$level = '<requestedExecutionLevel level="asInvoker" uiAccess="false"/>'
+$trust = "<trustInfo xmlns=`"urn:schemas-microsoft-com:asm.v3`"><security><requestedPrivileges>$level</requestedPrivileges></security></trustInfo>"
 $dpi = '<application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings><dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2</dpiAwareness></windowsSettings></application>'
 # What lld-link 19 embeds when it merges its own UAC block into the manifest (no /MANIFESTUAC:NO).
 $merged = '<ms_asmv1:trustInfo xmlns="urn:schemas-microsoft-com:asm.v3" xmlns:ms_asmv1="urn:schemas-microsoft-com:asm.v1"><ms_asmv1:security><ms_asmv1:requestedPrivileges><ms_asmv1:requestedExecutionLevel ms_asmv1:level="asInvoker" ms_asmv1:uiAccess="false"/></ms_asmv1:requestedPrivileges></ms_asmv1:security></ms_asmv1:trustInfo>'
@@ -23,7 +24,9 @@ $cases = [ordered]@{
     'accepts the release manifest'           = @{ Text = (Manifest "$trust$dpi"); Want = $null }
     'refuses lld-link''s merged UAC block'   = @{ Text = (Manifest "$merged$dpi"); Want = 'prefixed elements' }
     'refuses two trustInfo blocks'           = @{ Text = (Manifest "$trust$trust$dpi"); Want = '2 trustInfo' }
-    'refuses no execution level'             = @{ Text = (Manifest $dpi); Want = '0 trustInfo' }
+    'refuses no trustInfo block'             = @{ Text = (Manifest $dpi); Want = '0 trustInfo' }
+    'refuses no execution level'             = @{ Text = (Manifest ($trust.Replace($level, '') + $dpi)); Want = '0 requestedExecutionLevel' }
+    'refuses two execution levels'           = @{ Text = (Manifest ($trust.Replace($level, "$level$level") + $dpi)); Want = '2 requestedExecutionLevel' }
     'refuses requireAdministrator'           = @{ Text = (Manifest ($trust.Replace('asInvoker', 'requireAdministrator') + $dpi)); Want = 'not asInvoker' }
     'refuses a manifest without PerMonitorV2'= @{ Text = (Manifest $trust); Want = 'PerMonitorV2' }
     'refuses broken XML'                     = @{ Text = (Manifest "$trust$dpi").Replace('</assembly>', ''); Want = 'not valid XML' }
@@ -44,9 +47,11 @@ $source = Get-Content -Raw (Join-Path $Root 'packaging\windows\ssf2t_hd_remix.ma
 $problems = @(Test-ExeManifest $source)
 Check 'packaging\windows\ssf2t_hd_remix.manifest passes' ($problems.Count -eq 0) ($problems -join '; ')
 
-# The reader finds RT_MANIFEST in a system executable, and returns nothing for one without it.
+# The reader finds RT_MANIFEST in a system executable, and returns nothing for a file without it.
 $system = Get-ExeManifest (Join-Path ([Environment]::SystemDirectory) 'cmd.exe')
 Check 'reads the manifest of cmd.exe' ($system -like '*<assembly*') "got: $system"
+$none = Get-ExeManifest (Join-Path ([Environment]::SystemDirectory) 'ntdll.dll')
+Check 'finds no manifest in ntdll.dll' ($null -eq $none) "got: $none"
 
 if ($Exe) {
     $problems = @(Test-ExeManifest (Get-ExeManifest $Exe))

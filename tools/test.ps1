@@ -557,7 +557,7 @@ if ($SkipLinux) {
 
 $RequiredWindows = @(
     'codegen scanner self-test', 'codegen scanner verify (TU023 image)', 'guest symbol prefix (base013_/tu023_)',
-    'release folder check cases', 'online instance script', 'online service (Worker, Node)', 'fight telemetry (Worker, Node)',
+    'executable manifest check cases', 'release folder check cases', 'online instance script', 'online service (Worker, Node)', 'fight telemetry (Worker, Node)',
     'recent matches (Worker, Node)', 'dashboard (page and admin API, Node)', 'abuse protection (Worker, Node)',
     'character and matchup analytics (Worker, Node)', 'fight telemetry mutations (Worker and dashboard)',
     'fight telemetry mutations (client, C++ compiler)'
