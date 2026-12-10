@@ -105,17 +105,36 @@ void Expect(bool ok, size_t feature, const std::string& what) {
 // ---------------------------------------------------------------------------------------------------------------------
 // Platform regions of a source file.
 
-enum class Region { kCommon, kWindows, kLinux };
+// kApple lines belong to the macOS port, which is not one of kPlatforms: neither Windows nor Linux compiles them.
+enum class Region { kCommon, kWindows, kLinux, kApple };
+
+// The region a condition selects when it holds and when it does not; kCommon leaves the choice to the enclosing branch.
+struct Condition {
+  Region holds = Region::kCommon;
+  Region fails = Region::kCommon;
+};
+
+Condition PlatformCondition(const std::string& directive) {
+  if (Has(directive, "_WIN32")) {
+    const bool negated = directive.starts_with("ifndef") || Has(directive, "!defined(_WIN32)");
+    return negated ? Condition{Region::kLinux, Region::kWindows} : Condition{Region::kWindows, Region::kLinux};
+  }
+  if (Has(directive, "__APPLE__")) {
+    const bool negated = directive.starts_with("ifndef") || Has(directive, "!defined(__APPLE__)");
+    return negated ? Condition{Region::kCommon, Region::kApple} : Condition{Region::kApple, Region::kCommon};
+  }
+  return {};
+}
 
 std::vector<Region> RegionsOf(const std::string& text, const std::string& file) {
   const std::string name = Lower(fs::path(file).filename().string());
   std::optional<Region> whole;
   if (Has(name, "_win")) whole = Region::kWindows;
   if (Has(name, "_posix") || Has(name, "_sdl")) whole = Region::kLinux;
+  // One #if chain: the region of the branch being read, and of an #else after it.
   struct Branch {
-    bool platform;
-    bool windows_in_if;
-    bool in_else;
+    Region current;
+    Region rest;
   };
   std::vector<Branch> stack;
   std::vector<Region> regions;
@@ -124,20 +143,24 @@ std::vector<Region> RegionsOf(const std::string& text, const std::string& file) 
     const std::string trimmed = Trim(line);
     if (trimmed.starts_with("#")) {
       const std::string directive = Trim(trimmed.substr(1));
-      if (directive.starts_with("ifdef") || directive.starts_with("ifndef") || directive.starts_with("if")) {
-        const bool platform = Has(directive, "_WIN32");
-        const bool negated = directive.starts_with("ifndef") || Has(directive, "!defined(_WIN32)");
-        stack.push_back({platform, !negated, false});
+      if (directive.starts_with("if")) {
+        const Condition condition = PlatformCondition(directive);
+        stack.push_back({condition.holds, condition.fails});
+      } else if (directive.starts_with("elif") && !stack.empty()) {
+        const Condition condition = PlatformCondition(directive);
+        Branch& branch = stack.back();
+        branch.current = condition.holds != Region::kCommon ? condition.holds : branch.rest;
+        if (condition.fails != Region::kCommon) branch.rest = condition.fails;
       } else if (directive.starts_with("else") && !stack.empty()) {
-        stack.back().in_else = true;
+        stack.back().current = stack.back().rest;
       } else if (directive.starts_with("endif") && !stack.empty()) {
         stack.pop_back();
       }
     }
     Region region = Region::kCommon;
     for (auto it = stack.rbegin(); it != stack.rend(); ++it) {
-      if (it->platform) {
-        region = (it->windows_in_if != it->in_else) ? Region::kWindows : Region::kLinux;
+      if (it->current != Region::kCommon) {
+        region = it->current;
         break;
       }
     }
@@ -320,8 +343,8 @@ std::vector<std::string> SettingValues(const Context&, const std::string& token,
         std::smatch match;
         if (!std::regex_search(line, match, constant)) continue;
         auto& values = constants[match[1]];
-        if (regions[n] != Region::kLinux) values[0] = match[2];
-        if (regions[n] != Region::kWindows) values[1] = match[2];
+        if (regions[n] == Region::kCommon || regions[n] == Region::kWindows) values[0] = match[2];
+        if (regions[n] == Region::kCommon || regions[n] == Region::kLinux) values[1] = match[2];
       }
     }
   }
@@ -365,6 +388,30 @@ bool SdkDeclares(const std::string& key, size_t platform) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+
+// The platform regions on a fixed text, so a parser change cannot quietly hand macOS lines to Windows or Linux.
+void CheckRegionParser() {
+  const std::string text =
+      "common\n"
+      "#if defined(_WIN32)\nwin\n#elif defined(__APPLE__)\napple\n#else\nlinux\n#endif\n"
+      "#ifdef __APPLE__\napple2\n#else\nnot_apple\n#endif\n"
+      "#if !defined(_WIN32)\n#if !defined(__APPLE__)\nlinux2\n#else\napple3\n#endif\n#endif\n";
+  const std::string windows = PlatformText(text, "src/sample.cpp", 0);
+  const std::string linux = PlatformText(text, "src/sample.cpp", 1);
+  const auto line = [](const std::string& body, const char* word) { return Has(body, std::string("\n") + word + "\n"); };
+  for (const char* word : {"apple", "apple2", "apple3"}) {
+    ++g_checks;
+    if (line(windows, word) || line(linux, word)) FailGlobal(std::string("the region parser hands the macOS line ") + word + " to Windows or Linux");
+  }
+  ++g_checks;
+  if (!line(windows, "win") || line(windows, "linux") || line(windows, "linux2") || !line(windows, "not_apple")) {
+    FailGlobal("the region parser misreads the Windows lines");
+  }
+  ++g_checks;
+  if (!line(linux, "linux") || !line(linux, "linux2") || line(linux, "win") || !line(linux, "not_apple")) {
+    FailGlobal("the region parser misreads the Linux lines");
+  }
+}
 
 void CheckRegistryShape() {
   std::set<std::string> names;
@@ -990,6 +1037,7 @@ int main(int argc, char** argv) {
 
   bool images_missing = false;
   if (mode != "images") {
+    CheckRegionParser();
     CheckRegistryShape();
     CheckBuildEnumeration(context);
     CheckGuestTables(context);

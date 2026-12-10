@@ -232,7 +232,7 @@ inline constexpr Feature kFeatures[] = {
      "src/updater/third_party/miniz/miniz.c",
      "src/updater/helper_main.cpp,src/updater/install_transaction.cpp", "", "src/updater/update_platform.cpp:LaunchUpdateHelper",
      "src/updater/update_platform.cpp:ApplyAppImageUpdate", "tests/update_tests.cpp,tests/linux_appimage_tests.cpp"},
-    {"Online service, identity and friends", "", "", "kOnlineEnabledSetting,kOnlineNameSetting,kOnlineLobbySetting", "", "", "", "",
+    {"Online service, identity and friends", "", "", "kOnlineEnabledSetting,kOnlineNameSetting,kOnlineLobbySetting,kOnlineUrlSetting", "", "", "", "",
      "src/online/online_service.cpp,src/online/identity.cpp,src/online/lobby_link.cpp,src/online/friend_view.cpp,"
      "src/online/instance.cpp,src/online/protocol.cpp,src/online_page.cpp,src/online_runtime.cpp,"
      "src/friend_code_field.cpp,src/online/websocket.cpp,src/online/websocket_frame.cpp,"
@@ -246,16 +246,16 @@ inline constexpr Feature kFeatures[] = {
      "src/clipboard_sdl.cpp:ReadClipboardText,src/clipboard_sdl.cpp:WriteClipboardText",
      "tests/online_service_tests.cpp,tests/online_protocol_tests.cpp,tests/online_identity_tests.cpp,"
      "tests/online_setting_tests.cpp,tests/friend_field_tests.cpp,tests/wire_parity_tests.cpp,"
-     "tests/online_websocket_tls_tests.cpp,tests/clipboard_sdl_tests.cpp", "kOnlineNameLabel,kOnlineEnabledLabel,kOnlineLobbyLabel,Your friend code,Add a friend"},
+     "tests/online_websocket_tls_tests.cpp,tests/clipboard_sdl_tests.cpp", "kOnlineNameLabel,kOnlineEnabledLabel,kOnlineLobbyLabel,Your friend code,Add a friend,Lobby server"},
     {"Bug reports", "", "", "", "", "", "", "",
      "src/bug_report.cpp,src/bug_report_page.cpp,src/log_scrubber.cpp,src/report_history.cpp,src/online/incident_client.cpp",
      "", "", "", "", "tests/bug_report_tests.cpp,tests/log_scrubber_tests.cpp"},
     {"Ping display", "", "", "kOnlinePingSetting", "", "", "", "F3=src/ping_display.cpp", "src/ping_display.cpp", "", "",
      "", "", "tests/online_setting_tests.cpp", "kOnlinePingLabel"},
-    {"Connection Test", "", "", "", "kConnectionTestSetting", "", "", "",
+    {"Connection Test", "", "", "kOnlineStunSetting,kOnlineUpnpSetting", "kConnectionTestSetting", "", "", "",
      "src/online/connection_test.cpp,src/online/stun.cpp,src/online/upnp.cpp,src/online/local_addresses.cpp,"
      "src/online/net_addr.cpp,src/connection_test_gate.h",
-     "", "", "", "", "tests/online_connection_tests.cpp"},
+     "", "", "", "", "tests/online_connection_tests.cpp", "STUN servers,UPnP"},
     {"Direct UDP, STUN and hole punching", "", "", "", "", "", "", "",
      "src/online/rendezvous.cpp,src/online/establishment.h,src/netplay/udp_transport.cpp", "", "", "", "",
      "tests/online_rendezvous_tests.cpp,tests/netplay_online_game_socket_tests.cpp"},
@@ -401,6 +401,7 @@ inline constexpr GateReview kGateReviews[] = {
     {"src/session_log.cpp", "log file handoff between runs on each platform"},
     {"src/updater/install_transaction.cpp", "file replacement primitives of each platform"},
     {"src/updater/update_paths.cpp", "path rules of each platform"},
+    {"src/updater/update_platform.h", "process spawning helpers of each platform"},
     {"src/updater/update_zip.cpp", "path handling of each platform"},
     {"src/imgui_gamepad.h", "the controller backend of each platform, see Launcher controller navigation"},
     {"src/online_runtime.cpp", "platform name sent in presence, and the guest build name"},

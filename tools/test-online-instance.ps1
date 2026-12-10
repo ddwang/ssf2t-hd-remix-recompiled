@@ -92,7 +92,7 @@ try {
         Check ($text -match 'user folder:') 'summary shows the user folder'
         Check ($text -match 'logs folder:') 'summary shows the logs folder'
         Check ($text -match 'log file:') 'summary shows the exact log file'
-        Check ($text -match 'online service: production') 'summary shows the production service'
+        Check ($text -match 'online service: configure Lobby server') 'summary says where the lobby server is chosen'
     }
     Check ($a -match [regex]::Escape($userA)) 'summary a shows its folder'
     Check ($b -match [regex]::Escape($userB)) 'summary b shows its folder'
