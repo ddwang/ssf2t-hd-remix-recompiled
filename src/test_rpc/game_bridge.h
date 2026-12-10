@@ -42,9 +42,16 @@ void OnGamePresentedFrame();
 template <typename G>
 FightStepAction OnGameFightStep(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls);
 
+// Called from netplay_hook.cpp after each fight frame's step, offline or online, before its frame is presented. `held`
+// says the step was skipped (kHold).
+template <typename G>
+void OnGameFightStepped(const uint8_t* base, bool held);
+
 extern template FightStepAction OnGameFightStep<netplay::Base013Netplay>(PPCContext&, uint8_t*,
                                                                          const netplay::GuestCalls&);
+extern template void OnGameFightStepped<netplay::Base013Netplay>(const uint8_t*, bool);
 #if SSF2T_TITLE_UPDATE_IMAGE
+extern template void OnGameFightStepped<netplay::TitleUpdate023Netplay>(const uint8_t*, bool);
 extern template FightStepAction OnGameFightStep<netplay::TitleUpdate023Netplay>(PPCContext&, uint8_t*,
                                                                                 const netplay::GuestCalls&);
 #endif

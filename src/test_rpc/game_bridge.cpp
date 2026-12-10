@@ -383,7 +383,6 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   template <typename G>
   FightStepAction OnFightStep(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls) {
     ServicePendingCommand<G>(ctx, base, calls);
-    TrackFakeHadokens<G>(base);
 
     // The stepped frame, its frame tail included, is complete. One stepped for an earlier StepFrames call (the fight
     // left the loop mid-step and the call timed out) is not counted.
@@ -407,14 +406,19 @@ class GameRuntimeBridge final : public IRuntimeBridge {
       StoreBE32(base, G::kFrameCounter, frame);
       held_frame_.store(frame);
       RestartPace<G>(base);
-    } else {
-      held_frame_.store(kNoHeldFrame);
     }
     if (step_done) steps_done_.fetch_add(1, std::memory_order_release);
     if (hold) return FightStepAction::kHold;  // queued inputs wait for a frame that advances
 
     SetInjectedInputs<G>(ctx, base, calls);
     return FightStepAction::kRun;
+  }
+
+  // Called from netplay_hook.cpp's FightStep hook after the step.
+  template <typename G>
+  void OnFightStepped(const uint8_t* base, bool held) {
+    if (!held) held_frame_.store(kNoHeldFrame);
+    TrackFakeHadokens<G>(base);
   }
 
  private:
@@ -535,6 +539,11 @@ class GameRuntimeBridge final : public IRuntimeBridge {
       case SimCommand::kRestore:
         cmd.ok = cmd.restore && sim.Load(*cmd.restore);
         cmd.restore.reset();
+        if (cmd.ok) {
+          // Nothing is known of how a restored Hadoken began.
+          for (FakeHadokenTracker& tracker : fake_hadokens_) tracker = {};
+          TrackFakeHadokens<G>(base);
+        }
         if (!cmd.ok) cmd.error = "restore failed (no active fight or bad blob)";
         break;
       case SimCommand::kChecksum:
@@ -622,6 +631,11 @@ FightStepAction OnGameFightStep(PPCContext& ctx, uint8_t* base, const netplay::G
   return bridge->OnFightStep<G>(ctx, base, calls);
 }
 
+template <typename G>
+void OnGameFightStepped(const uint8_t* base, bool held) {
+  if (auto bridge = g_bridge.load()) bridge->OnFightStepped<G>(base, held);
+}
+
 void OnGamePresentedFrame() {
   auto dispatcher = g_dispatcher.load();
   auto bridge = g_bridge.load();
@@ -690,7 +704,9 @@ void StopGameTestRpc() {
 }
 
 template FightStepAction OnGameFightStep<netplay::Base013Netplay>(PPCContext&, uint8_t*, const netplay::GuestCalls&);
+template void OnGameFightStepped<netplay::Base013Netplay>(const uint8_t*, bool);
 #if SSF2T_TITLE_UPDATE_IMAGE
+template void OnGameFightStepped<netplay::TitleUpdate023Netplay>(const uint8_t*, bool);
 template FightStepAction OnGameFightStep<netplay::TitleUpdate023Netplay>(PPCContext&, uint8_t*,
                                                                          const netplay::GuestCalls&);
 #endif

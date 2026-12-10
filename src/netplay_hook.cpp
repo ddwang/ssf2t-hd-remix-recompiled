@@ -1033,11 +1033,7 @@ thread_local bool g_test_rpc_held_frame = false;
 #endif
 
 template <typename G>
-void FightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
-  if (np::InRollbackFrame()) {
-    calls.step(ctx, base);
-    return;
-  }
+void FrameFightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
 #ifdef SSF2T_ENABLE_TEST_RPC
   g_test_rpc_held_frame = false;  // only a frame Test RPC holds below skips its frame tail
 #endif
@@ -1065,6 +1061,18 @@ void FightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
     }
   }
   calls.step(ctx, base);
+}
+
+template <typename G>
+void FightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
+  if (np::InRollbackFrame()) {
+    calls.step(ctx, base);
+    return;
+  }
+  FrameFightStep<G>(ctx, base, calls);
+#ifdef SSF2T_ENABLE_TEST_RPC
+  if (CodeMatches<G>(base)) ssf2t::test_rpc::OnGameFightStepped<G>(base, g_test_rpc_held_frame);
+#endif
 }
 
 // The game's own NetSync would run the fight over its lobby link; in a Player Match RollbackCore owns the fight.
