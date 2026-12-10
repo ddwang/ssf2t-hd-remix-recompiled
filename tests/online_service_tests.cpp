@@ -1204,6 +1204,19 @@ void TestChangeNetworkDuringConnectionTest() {
   CHECK((rig.identity_urls == std::vector<std::string>{"wss://example.test/", kLocalServiceUrl}));
 }
 
+void TestStunOnlyChangeKeepsTheLobby() {
+  Rig rig;
+  rig.SignIn();
+  rig.service->TestConnection();
+  rig.service->SetNetwork({"wss://example.test/", "off", false});
+  rig.Tick();
+  CHECK(!rig.service->snapshot().test && !rig.service->snapshot().testing);
+  CHECK(rig.channels.size() == 1 && !rig.channels[0]->closed);
+  CHECK(rig.service->snapshot().connection == Connection::kOnline);
+  rig.service->TestConnection();
+  CHECK(rig.test_request.stun == "off" && !rig.test_request.upnp);
+}
+
 void TestTemporaryIdentityGetsASuffix() {
   Rig rig(kGuestBase013, true);
   rig.Enable("Saulo");
@@ -3187,6 +3200,7 @@ int main() {
   TestMalformedServerMessagesAreIgnored();
   TestConnectionTestRunsOnlyWhenEnabled();
   TestChangeNetworkDuringConnectionTest();
+  TestStunOnlyChangeKeepsTheLobby();
   TestEveryConnectionReportCountsAsFinished();
   TestTemporaryIdentityGetsASuffix();
   TestFriendRowTexts();

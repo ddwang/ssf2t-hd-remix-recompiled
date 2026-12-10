@@ -95,11 +95,16 @@ void OnlineService::SetNetwork(const NetworkSettings& network) {
   std::lock_guard<std::mutex> lock(mutex_);
   NetworkSettings& current = config_;
   if (current == network) return;
-  Disable();
   if (current.url != network.url) {
+    Disable();
     identity_ = {};
     identity_loaded_ = false;
     capabilities_ = {};
+  } else {
+    // STUN and UPnP only shape the connection test: drop a test of the old ones and keep the lobby connection.
+    test_.reset();
+    testing_ = false;
+    test_probe_.reset();
   }
   stun_lookup_.reset();
   stun_servers_.reset();

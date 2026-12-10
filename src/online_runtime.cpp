@@ -66,11 +66,17 @@ const char* GuestName(GuestVersion guest) {
   return guest == GuestVersion::kTitleUpdate023 ? online::kGuestTu023 : online::kGuestBase013;
 }
 
+// Set once another instance keeps the lock past the retries; later calls (one per lobby switch, on the UI thread)
+// then try once instead of waiting again.
+bool g_lock_held_elsewhere = false;
+
 online::Identity ResolveIdentity(const std::string& url) {
-  for (int attempt = 0; attempt < kLockAttempts && !g_lock; ++attempt) {
+  const int attempts = g_lock_held_elsewhere ? 1 : kLockAttempts;
+  for (int attempt = 0; attempt < attempts && !g_lock; ++attempt) {
     if (attempt) std::this_thread::sleep_for(kLockRetry);
     g_lock = online::InstanceLock::TryAcquire(g_user_dir);
   }
+  g_lock_held_elsewhere = !g_lock;
   if (!g_lock) {
     REXLOG_INFO("online second instance on this user folder: temporary identity");
     return online::MakeEphemeralIdentity();
@@ -101,8 +107,11 @@ online::SecretCapabilities LocalSecretCapabilities() {
 
 online::ServiceConfig MakeConfig() {
   online::ServiceConfig config;
+  // An emptied value means the default, as it does in the launcher.
   config.url = REXCVAR_GET(ssf2t_online_url);
+  if (config.url.empty()) config.url = online::kDefaultServiceUrl;
   config.stun = REXCVAR_GET(ssf2t_online_stun);
+  if (config.stun.empty()) config.stun = online::net::kDefaultStunServers;
   config.upnp = REXCVAR_GET(ssf2t_online_upnp);
   config.guest = GuestName(g_guest);
   config.build = netplay::kNetplayBuild;
