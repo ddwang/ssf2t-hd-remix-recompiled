@@ -198,7 +198,7 @@ void NewReplyMarker(trg::Ui& ui) {
   ImGui::PopFont();
 }
 
-// The developer's reply in a panel of its own: accent bar and border, the label, and "New reply" until the card closes.
+// The reply to a report in a panel of its own: accent bar and border, the label, and "New reply" until the card closes.
 void DrawDeveloperMessage(trg::Ui& ui, const std::string& message, bool fresh) {
   const trg::Theme& theme = ui.theme();
   const float scale = ui.scale();
@@ -216,7 +216,7 @@ void DrawDeveloperMessage(trg::Ui& ui, const std::string& message, bool fresh) {
   const ImVec2 badge(badge_size.x + kBadgePadding * 2.0f * scale, badge_size.y + kBadgePadding * 0.5f * scale);
 
   ImGui::PushFont(ui.fonts().semibold, trg::layout::kTextLabel);
-  const char* title = Tr("Message from developer");
+  const char* title = Tr("Reply to your report");
   const float title_height = std::max(ImGui::GetTextLineHeight(), fresh ? badge.y : 0.0f);
   ImGui::PopFont();
 
@@ -550,8 +550,7 @@ void MyReports::DrawActions(trg::Ui& ui, const TrackedReport& report, const BugR
   ImGui::EndDisabled();
   ImGui::SameLine();
   if (ConfirmRemoval(ui)) removed = report.ticket;
-  HelpLine(ui.theme().dim, ToDeveloper(context) ? Tr("Removes it from this list only. The report stays with the developer.")
-                                                 : Tr("Removes it from this list only. The report stays with the lobby you chose."));
+  HelpLine(ui.theme().dim, Tr("Removes it from this list only. The report stays with the lobby that received it."));
   if (!toggle_sent) return;
   if (shown) {
     ForgetSentReport();
@@ -612,7 +611,7 @@ void BugReportPage::Draw(trg::Ui& ui, const BugReportContext& context) {
   if (my_reports_.HasUpdates()) {
     const bool reply = my_reports_.HasNewReply();
     if (ui.ButtonRow(reply ? "A report has a new reply" : "A report has an update",
-                     reply ? "The developer replied to one of your reports." : "Its status changed since you last looked.",
+                     reply ? "Read the reply in My reports." : "Its status changed since you last looked.",
                      "Show")) {
       my_reports_.BringIntoView();
     }

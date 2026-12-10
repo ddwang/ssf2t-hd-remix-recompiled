@@ -739,11 +739,11 @@ void TestBugReportPageName() {
   Check(std::string_view(ssf2t::Tr("Bug Report")) == "Relatar bug", "the Bug Report page is Relatar bug in pt-BR");
   for (const char* english : {"Size", "Last written", "View selected log", "Selected log", "My reports", "Refresh",
                               "View details", "Hide details", "What was sent", "Hide report", "Remove from this device",
-                              "Remove this report from this device?", "Message from developer", "New reply",
-                              "A report has a new reply", "The developer replied to one of your reports."}) {
+                              "Remove this report from this device?", "Reply to your report", "New reply",
+                              "A report has a new reply", "Read the reply in My reports."}) {
     Check(std::string_view(ssf2t::Tr(english)) != english, std::string("'") + english + "' is translated");
   }
-  Check(std::string_view(ssf2t::Tr("Message from developer")) == "Mensagem do desenvolvedor", "developer message label in pt-BR");
+  Check(std::string_view(ssf2t::Tr("Reply to your report")) == "Resposta ao seu relat\xC3\xB3rio", "reply label in pt-BR");
   Check(std::string_view(ssf2t::Tr("New reply")) == "Nova resposta", "new reply badge in pt-BR");
   ssf2t::localization::SetActiveLanguage("en-US");
   for (const auto& row : ssf2t::localization::PortugueseBrazilUiText().rows) {

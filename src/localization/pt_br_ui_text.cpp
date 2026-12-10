@@ -775,17 +775,16 @@ Submitted	Enviado em
 Status	Status
 Status updated	Status atualizado em
 Fixed in version	Corrigido na versão
-Message from developer	Mensagem do desenvolvedor
+Reply to your report	Resposta ao seu relatório
 New reply	Nova resposta
 A report has a new reply	Um relatório recebeu uma nova resposta
-The developer replied to one of your reports.	O desenvolvedor respondeu a um dos seus relatórios.
+Read the reply in My reports.	Leia a resposta em Meus relatórios.
 Loading...	Carregando...
 Hide report	Ocultar relatório
 What was sent	O que foi enviado
 Could not load the report. Try again in a moment.	Não foi possível carregar o relatório. Tente de novo em instantes.
 Remove from this device	Remover deste dispositivo
-Removes it from this list only. The report stays with the developer.	Remove apenas desta lista. O relatório continua com o desenvolvedor.
-Removes it from this list only. The report stays with the lobby you chose.	Remove apenas desta lista. O relatório continua com o lobby escolhido.
+Removes it from this list only. The report stays with the lobby that received it.	Remove apenas desta lista. O relatório continua com o lobby que o recebeu.
 Remove this report from this device?	Remover este relatório deste dispositivo?
 Open	Aberto
 Investigating	Investigando
