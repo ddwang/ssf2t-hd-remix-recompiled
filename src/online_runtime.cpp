@@ -111,7 +111,6 @@ online::ServiceConfig MakeConfig() {
   config.url = REXCVAR_GET(ssf2t_online_url);
   if (config.url.empty()) config.url = online::kDefaultServiceUrl;
   config.stun = REXCVAR_GET(ssf2t_online_stun);
-  if (config.stun.empty()) config.stun = online::net::kDefaultStunServers;
   config.upnp = REXCVAR_GET(ssf2t_online_upnp);
   config.guest = GuestName(g_guest);
   config.build = netplay::kNetplayBuild;

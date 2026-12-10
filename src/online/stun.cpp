@@ -46,7 +46,7 @@ std::vector<std::pair<std::string, uint16_t>> StunServers(const std::string& lis
     if (comma == std::string::npos) break;
     start = comma + 1;
   }
-  return out;
+  return out.empty() ? StunServers(kDefaultStunServers) : out;
 }
 
 }  // namespace ssf2t::online::net

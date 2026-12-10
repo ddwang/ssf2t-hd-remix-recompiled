@@ -430,11 +430,13 @@ void TestStunMessages() {
 }
 
 void TestStunServerList() {
-  CHECK(net::StunServers("off").empty() && net::StunServers("").empty());
+  CHECK(net::StunServers("off").empty());
   CHECK(net::StunServers(" OFF ").empty() && net::StunServers("Off").empty());
   const auto two = net::StunServers("a.example:3478, b.example");
   CHECK(two.size() == 2 && two[0].first == "a.example" && two[0].second == 3478 && two[1].second == 3478);
-  CHECK(net::StunServers(net::kDefaultStunServers).size() == 2);
+  const auto defaults = net::StunServers(net::kDefaultStunServers);
+  CHECK(defaults.size() == 2);
+  for (const char* blank : {"", " \t", " , "}) CHECK(net::StunServers(blank) == defaults);
   CHECK(net::StunServers("c.example:19302")[0].second == 19302);
 }
 
