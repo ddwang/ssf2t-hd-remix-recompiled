@@ -1,6 +1,9 @@
 # rexglue codegen rewrites the manifest with LF endings on every run.
 config/guest/*/manifest.template.toml text eol=lf
 *.sh text eol=lf
+# Tests compare source text across lines.
+src/**/*.cpp text eol=lf
+src/**/*.h text eol=lf
 
 # The runtime patches are applied with git apply, and their hashes are part of the runtime fingerprint.
 patches/rexglue-sdk/* text eol=lf

@@ -358,7 +358,8 @@ void TestPackagingNames() {
   const std::string cmake = ReadFile(root / "CMakeLists.txt");
   const std::string windows_package = ReadFile(root / "tools" / "package-release.ps1");
   const std::string linux_package = ReadFile(root / "tools" / "package-linux.sh");
-  const std::string launcher = ReadFile(root / "src" / "launcher.cpp");
+  std::string launcher = ReadFile(root / "src" / "launcher.cpp");
+  std::erase(launcher, '\r');  // a checkout may have CRLF line endings
 
   CHECK(config.find("https://api.github.com/repos/saulob/ssf2t-hd-remix-recompiled/releases/latest") !=
         std::string::npos);
