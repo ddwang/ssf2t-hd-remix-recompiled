@@ -133,6 +133,15 @@ class GuestSimulation final : public Simulation {
 
   void SetPrevious(const InputWord (&previous)[kPlayers]) { history_.set_previous(previous); }
 
+  // One player's input through the game's set-input command, which also derives the pressed and released edges.
+  void SetInput(uint32_t player, InputWord current, InputWord previous) {
+    StackScratch scratch(ctx_);
+    StoreBE32(base_, scratch.address(), player);
+    StoreBE32(base_, scratch.address() + 4, current);
+    StoreBE32(base_, scratch.address() + 8, previous);
+    Callback(kCmdSetInput, scratch.address());
+  }
+
   InputWord TableWord(uint32_t player, uint32_t field) const {
     return InputWord(LoadBE32(base_, G::kInputTable + player * kInputEntryStride + field) & 0xFFFF);
   }
@@ -158,14 +167,6 @@ class GuestSimulation final : public Simulation {
     ctx_.r4.u64 = buffer;
     calls_.callback(ctx_, base_);
     ctx_.lr = lr;
-  }
-
-  void SetInput(uint32_t player, InputWord current, InputWord previous) {
-    StackScratch scratch(ctx_);
-    StoreBE32(base_, scratch.address(), player);
-    StoreBE32(base_, scratch.address() + 4, current);
-    StoreBE32(base_, scratch.address() + 8, previous);
-    Callback(kCmdSetInput, scratch.address());
   }
 
   PPCContext& ctx_;

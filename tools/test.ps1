@@ -49,7 +49,7 @@ $Areas = @(
     'Launcher controls', 'Local multiplayer', 'Overlays / hotkeys', 'Settings', 'Display / Graphics', 'Achievements',
     'Saves / user data', 'Updates', 'Packaging structure', 'Core runtime', 'Global feature parity',
     'Windows/Base013 feature set', 'Windows/TU023 feature set', 'Localization pt-BR', 'Online parity', 'Fight telemetry', 'Worker',
-    'Dashboard', 'Recent matches', 'Abuse protection', 'Character analytics', 'Matchup analytics'
+    'Dashboard', 'Recent matches', 'Abuse protection', 'Character analytics', 'Matchup analytics', 'Test RPC (developer tools)'
 )
 $AreaLabels = @{
     'Base013' = 'Windows Base013 structural parity'
@@ -271,8 +271,22 @@ $Suites = @(
     @('log filter and session log', 'log_filter', 'Core runtime'),
     @('lifecycle', 'lifecycle', 'Core runtime'),
     @('physical heap stress', 'physical_heap_stress!', 'Core runtime'),
-    @('title thread shutdown', 'title_thread_shutdown', 'Core runtime')
+    @('title thread shutdown', 'title_thread_shutdown', 'Core runtime'),
+    # Test RPC automation server (src/test_rpc/, developer tooling)
+    @('Test RPC: release builds keep it out (guarded references)', 'test_rpc_disabled', 'Test RPC (developer tools)'),
+    @('Test RPC: JSON', 'test_rpc_json', 'Test RPC (developer tools)'),
+    @('Test RPC: input scripts and pad bits', 'test_rpc_input', 'Test RPC (developer tools)'),
+    @('Test RPC: game state reader', 'test_rpc_state', 'Test RPC (developer tools)'),
+    @('Test RPC: event bus', 'test_rpc_events', 'Test RPC (developer tools)'),
+    @('Test RPC: PNG encoder', 'test_rpc_png', 'Test RPC (developer tools)'),
+    @('Test RPC: loopback server', 'test_rpc_server', 'Test RPC (developer tools)'),
+    @('Test RPC: snapshot store', 'test_rpc_snapshot', 'Test RPC (developer tools)'),
+    @('Test RPC: frame capture', 'test_rpc_capture', 'Test RPC (developer tools)'),
+    @('Test RPC: dispatcher', 'test_rpc_dispatcher', 'Test RPC (developer tools)')
 )
+
+# The Python MCP server against the C++ fake game server that ssf2t_runtime_tests builds.
+$McpWhat = 'Test RPC: MCP server (Python, with the C++ fake game server)'
 
 function Get-SuiteExe([string]$Spec) {
     $name, $mode = $Spec -split ' ', 2
@@ -334,6 +348,7 @@ if (-not $buildProblem) {
 
 if ($buildProblem) {
     if ($buildProblem -ne '-SkipRuntime') { Add-Result 'build the C++ suites' @('Core runtime') 'FAIL' $buildProblem }
+    Skip-Check $McpWhat @('Test RPC (developer tools)') $buildProblem
     foreach ($suite in $Suites) {
         Skip-Check $suite[0] $suite[2..($suite.Count - 1)] $buildProblem
         if ($suite[1] -like 'global_feature_parity *') { Add-TargetResults $suite[0] $NotRun @() $buildProblem }
@@ -343,6 +358,17 @@ if ($buildProblem) {
         $exe, $mode = Get-SuiteExe $suite[1]
         Invoke-Check $suite[0] $suite[2..($suite.Count - 1)] { if ($mode) { & $exe $mode } else { & $exe } }.GetNewClosure()
         if ($suite[1] -like 'global_feature_parity *') { Add-TargetResults $suite[0] $script:LastCode $script:LastOutput }
+    }
+    if ($python) {
+        $fakeServer = Join-Path $BuildDir 'ssf2t_test_rpc_fake_game_server.exe'
+        Invoke-Check $McpWhat @('Test RPC (developer tools)') {
+            $env:SSF2T_TEST_RPC_FAKE_SERVER = $fakeServer
+            Push-Location $Root
+            try { & $python.Source -I -m unittest discover -s tools/mcp_server/tests -t . }
+            finally { Pop-Location; Remove-Item Env:SSF2T_TEST_RPC_FAKE_SERVER }
+        }.GetNewClosure()
+    } else {
+        Skip-Check $McpWhat @('Test RPC (developer tools)') 'python not found'
     }
     $clipboard = Join-Path $BuildDir 'ssf2t_clipboard_tests.exe'
     Invoke-Check 'clipboard (Win32)' @('Windows platform paths', 'Online protocol') { & $clipboard }.GetNewClosure()

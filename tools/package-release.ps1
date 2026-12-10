@@ -124,6 +124,7 @@ $runtimeProblems = @(Test-PatchedRuntime $SdkRoot) + @(Test-StagedRuntime $SdkRo
 if ($runtimeProblems.Count) { Write-Problems $runtimeProblems; throw 'tools\rexglue or the release build does not hold the runtime and GPU plugin this branch needs (build without -SkipBuild)' }
 $cache = Join-Path $ReleaseBuild 'CMakeCache.txt'
 if (-not (Select-String -Path $cache -SimpleMatch 'CMAKE_BUILD_TYPE:STRING=Release' -Quiet)) { throw "$ReleaseBuild is not a Release build" }
+if (-not (Select-String -Path $cache -Pattern '^SSF2T_ENABLE_TEST_RPC:BOOL=OFF$' -Quiet)) { throw "$ReleaseBuild does not have the developer Test RPC server turned off" }
 $expectedImage = if ($BaseOnly) { 'OFF' } else { 'ON' }
 if (-not (Select-String -Path $cache -SimpleMatch "SSF2T_TITLE_UPDATE_IMAGE:STRING=$expectedImage" -Quiet)) { throw "$ReleaseBuild has the wrong game versions. Build without -SkipBuild." }
 $stamp = Read-RuntimeStamp $SdkRoot

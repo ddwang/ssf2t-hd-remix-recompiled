@@ -408,7 +408,8 @@ void CheckRegistryShape() {
     }
   }
   for (const auto& list : {std::pair{sp::kGateReviews, std::size(sp::kGateReviews)},
-                           std::pair{sp::kAvailabilityMessages, std::size(sp::kAvailabilityMessages)}}) {
+                           std::pair{sp::kAvailabilityMessages, std::size(sp::kAvailabilityMessages)},
+                           std::pair{sp::kDeveloperToolFolders, std::size(sp::kDeveloperToolFolders)}}) {
     for (size_t i = 0; i < list.second; ++i) {
       ++g_checks;
       const sp::GateReview& review = list.first[i];

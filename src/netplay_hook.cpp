@@ -38,6 +38,9 @@
 #include "player_match_guest.h"
 #include "player_match_net.h"
 #include "title_update_image.h"
+#ifdef SSF2T_ENABLE_TEST_RPC
+#include "test_rpc/game_bridge.h"
+#endif
 
 REXCVAR_DEFINE_BOOL(ssf2t_netplay_determinism_test, false, "SSF2T",
                     "Developer: replays offline fight frames and logs determinism checks");
@@ -1023,17 +1026,32 @@ class FightRuntime {
   uint32_t input_frames_ = np::InputChangeLog::kFrames;
 };
 
+#ifdef SSF2T_ENABLE_TEST_RPC
+// Set by the sim-step hook when the dev-only Test RPC holds this fight frame; the frame tail then skips its simulation
+// work too, so a held fight does not advance at all.
+thread_local bool g_test_rpc_held_frame = false;
+#endif
+
 template <typename G>
-void FightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
-  if (np::InRollbackFrame()) {
-    calls.step(ctx, base);
-    return;
-  }
+void FrameFightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
+#ifdef SSF2T_ENABLE_TEST_RPC
+  g_test_rpc_held_frame = false;  // only a frame Test RPC holds below skips its frame tail
+#endif
   if (CodeMatches<G>(base) && FightRuntime<G>::Instance().Wanted()) {
     if (FightRuntime<G>::Instance().Takeover(ctx, base, calls, NetplayNowMs())) return;
     calls.step(ctx, base);
     return;
   }
+#ifdef SSF2T_ENABLE_TEST_RPC
+  // Test RPC drives offline fights only: the rollback core owns an online fight's frames.
+  if (CodeMatches<G>(base)) {
+    const ssf2t::test_rpc::FightStepAction action = ssf2t::test_rpc::OnGameFightStep<G>(ctx, base, calls);
+    if (action == ssf2t::test_rpc::FightStepAction::kHold) {
+      g_test_rpc_held_frame = true;  // OnGameFightStep already uncounted the frame
+      return;
+    }
+  }
+#endif
   if (DeterminismTestOn() && CodeMatches<G>(base) &&
       FightActive(base, G::kNetActive, G::kStateFunction, G::kFightLoop, G::kArenaPointer)) {
     const np::Frame frame = ssf2t::LoadBE32(base, G::kFrameCounter);
@@ -1043,6 +1061,18 @@ void FightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
     }
   }
   calls.step(ctx, base);
+}
+
+template <typename G>
+void FightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
+  if (np::InRollbackFrame()) {
+    calls.step(ctx, base);
+    return;
+  }
+  FrameFightStep<G>(ctx, base, calls);
+#ifdef SSF2T_ENABLE_TEST_RPC
+  if (CodeMatches<G>(base)) ssf2t::test_rpc::OnGameFightStepped<G>(base, g_test_rpc_held_frame);
+#endif
 }
 
 // The game's own NetSync would run the fight over its lobby link; in a Player Match RollbackCore owns the fight.
@@ -1061,6 +1091,12 @@ void NetSyncStart(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
 template <typename G>
 void NetActiveQuery(PPCContext& ctx, uint8_t* base, PPCFunc* original) {
   if (uint32_t(ctx.lr) == np::FrameTailNetCheckReturn<G>() && CodeMatches<G>(base)) {
+#ifdef SSF2T_ENABLE_TEST_RPC
+    if (g_test_rpc_held_frame && !np::InFramePump()) {
+      ctx.r3.u64 = 1;
+      return;
+    }
+#endif
     FightRuntime<G>& runtime = FightRuntime<G>::Instance();
     const bool owns = runtime.OwnsFrameTail(base);
     runtime.LogFrameTail(owns, np::InFramePump());

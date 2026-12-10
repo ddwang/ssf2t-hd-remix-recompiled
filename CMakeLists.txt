@@ -6,6 +6,8 @@ project(ssf2t_hd_remix VERSION 0.4.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+option(SSF2T_ENABLE_TEST_RPC "Build dev-only loopback Test RPC automation server (must stay OFF in release)" OFF)
+
 # Platform-specific location for the pinned SDK.
 if(WIN32)
     set(SSF2T_SDK_DIR "${CMAKE_CURRENT_SOURCE_DIR}/tools/rexglue/win-amd64")
@@ -477,6 +479,25 @@ target_compile_definitions(ssf2t_hd_remix PRIVATE
     SSF2T_PORT_VERSION="${PROJECT_VERSION}"
     SSF2T_TRG_VERSION="${SSF2T_TRG_VERSION}"
     SSF2T_BUILD_CONFIG="$<CONFIG>")
+
+# Dev-only loopback Test RPC automation server. Off by default; release builds compile and link none of it.
+if(SSF2T_ENABLE_TEST_RPC)
+    if(NOT WIN32)
+        message(FATAL_ERROR "SSF2T_ENABLE_TEST_RPC is Windows-only developer tooling")
+    endif()
+    target_sources(ssf2t_hd_remix PRIVATE
+        src/test_rpc/event_bus.cpp
+        src/test_rpc/frame_capture.cpp
+        src/test_rpc/game_bridge.cpp
+        src/test_rpc/input_script.cpp
+        src/test_rpc/json_writer.cpp
+        src/test_rpc/loopback_server.cpp
+        src/test_rpc/png_encoder.cpp
+        src/test_rpc/rpc_dispatcher.cpp
+        src/test_rpc/snapshot_store.cpp
+        src/test_rpc/state_reader.cpp)
+    target_compile_definitions(ssf2t_hd_remix PRIVATE SSF2T_ENABLE_TEST_RPC=1)
+endif()
 
 # Headless regression tests of the patched runtime, not part of the default build (tools/test.ps1):
 #   cmake --build <dir> --target ssf2t_runtime_tests
@@ -1117,3 +1138,51 @@ foreach(_localized_test ssf2t_clipboard_tests ssf2t_friend_field_tests ssf2t_onl
             src/localization/game_text.cpp src/localization/pt_br_game_text.cpp src/localization/pt_br_ui_text.cpp src/localization/ui_text.cpp)
     endif()
 endforeach()
+
+# Test RPC (src/test_rpc/, Windows-only developer tooling): host-only unit and conformance suites, run by tools/test.ps1.
+# They compile the Test RPC sources directly, so they build and run whether or not SSF2T_ENABLE_TEST_RPC is on.
+# Headless; nothing opens a window. ssf2t_test_rpc_fake_game_server is the C++ end of
+# tools/mcp_server/tests/test_cross_language.py.
+if(WIN32)
+    set(_test_rpc_state_sources
+        src/test_rpc/state_reader.cpp src/test_rpc/json_writer.cpp src/updater/json.cpp src/online/fight_telemetry.cpp
+        src/character/fighter_identity.cpp src/localization/ui_text.cpp src/localization/game_text.cpp
+        src/localization/pt_br_ui_text.cpp src/localization/pt_br_game_text.cpp)
+    set(_test_rpc_dispatcher_sources
+        src/test_rpc/rpc_dispatcher.cpp src/test_rpc/input_script.cpp src/test_rpc/event_bus.cpp src/test_rpc/png_encoder.cpp
+        src/test_rpc/loopback_server.cpp src/test_rpc/snapshot_store.cpp src/online/protocol.cpp src/online/websocket_frame.cpp
+        src/online/net_addr.cpp ${_test_rpc_state_sources})
+    set(_test_rpc_miniz src/updater/third_party/miniz/miniz.c)
+    function(ssf2t_add_test_rpc_suite _name)
+        add_executable(${_name} EXCLUDE_FROM_ALL ${ARGN})
+        target_include_directories(${_name} PRIVATE src)
+        target_compile_options(${_name} PRIVATE
+            "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-Wno-missing-field-initializers>")
+        target_compile_definitions(${_name} PRIVATE _CRT_SECURE_NO_WARNINGS)
+        add_dependencies(ssf2t_runtime_tests ${_name})
+    endfunction()
+    ssf2t_add_test_rpc_suite(ssf2t_test_rpc_disabled_tests tests/test_rpc_disabled_tests.cpp)
+    target_compile_definitions(ssf2t_test_rpc_disabled_tests PRIVATE SSF2T_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+    ssf2t_add_test_rpc_suite(ssf2t_test_rpc_json_tests tests/test_rpc_json_tests.cpp
+        src/test_rpc/json_writer.cpp src/updater/json.cpp)
+    ssf2t_add_test_rpc_suite(ssf2t_test_rpc_input_tests tests/test_rpc_input_tests.cpp src/test_rpc/input_script.cpp)
+    ssf2t_add_test_rpc_suite(ssf2t_test_rpc_state_tests tests/test_rpc_state_tests.cpp
+        ${_test_rpc_state_sources} ${_test_rpc_miniz})
+    ssf2t_add_test_rpc_suite(ssf2t_test_rpc_events_tests tests/test_rpc_events_tests.cpp src/test_rpc/event_bus.cpp)
+    ssf2t_add_test_rpc_suite(ssf2t_test_rpc_png_tests tests/test_rpc_png_tests.cpp
+        src/test_rpc/png_encoder.cpp src/online/websocket_frame.cpp ${_test_rpc_miniz})
+    ssf2t_add_test_rpc_suite(ssf2t_test_rpc_server_tests tests/test_rpc_server_tests.cpp
+        src/test_rpc/loopback_server.cpp src/online/net_addr.cpp)
+    target_link_libraries(ssf2t_test_rpc_server_tests PRIVATE ws2_32)
+    ssf2t_add_test_rpc_suite(ssf2t_test_rpc_snapshot_tests tests/test_rpc_snapshot_tests.cpp src/test_rpc/snapshot_store.cpp)
+    ssf2t_add_test_rpc_suite(ssf2t_test_rpc_capture_tests tests/test_rpc_capture_tests.cpp src/test_rpc/frame_capture.cpp)
+    target_link_libraries(ssf2t_test_rpc_capture_tests PRIVATE gdi32 user32)
+    foreach(_name ssf2t_test_rpc_dispatcher_tests ssf2t_test_rpc_fake_game_server)
+        string(REPLACE "ssf2t_" "tests/" _source "${_name}.cpp")
+        ssf2t_add_test_rpc_suite(${_name} ${_source} ${_test_rpc_dispatcher_sources} ${_test_rpc_miniz})
+        target_link_libraries(${_name} PRIVATE ws2_32)
+    endforeach()
+    foreach(_name ssf2t_test_rpc_state_tests ssf2t_test_rpc_dispatcher_tests ssf2t_test_rpc_fake_game_server)
+        target_compile_definitions(${_name} PRIVATE SSF2T_TITLE_UPDATE_IMAGE=1)
+    endforeach()
+endif()
