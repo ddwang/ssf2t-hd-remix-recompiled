@@ -2,6 +2,7 @@
 
 #include <imgui.h>
 
+#include <array>
 #include <memory>
 
 #include <rex/cvar.h>
@@ -43,7 +44,6 @@ constexpr uint32_t kActionButtonOffset = 0x186;
 constexpr uint32_t kActionStrengthOffset = 0x187;
 constexpr uint32_t kActionStanceOffset = 0x188;
 constexpr uint32_t kActionAirborneOffset = 0x181;
-constexpr uint32_t kActionProjectileOffset = 0x1D4;
 
 FighterAction ReadFighterAction(const netplay::GuestMemory& memory, uint32_t fighter) {
   FighterAction a;
@@ -55,7 +55,6 @@ FighterAction ReadFighterAction(const netplay::GuestMemory& memory, uint32_t fig
   a.strength = memory.U8(fighter + kActionStrengthOffset);
   a.stance = memory.U8(fighter + kActionStanceOffset);
   a.airborne = memory.U8(fighter + kActionAirborneOffset);
-  a.projectile = memory.U16(fighter + kActionProjectileOffset);
   return a;
 }
 
@@ -107,6 +106,8 @@ class MoveOverlay final : public rex::ui::ImGuiDialog {
       FighterAction action = ReadFighterAction(memory, block + netplay::kFighterOffsets[side]);
       action.host_move = character::GlobalHostMoves().For(side).kind;
       if (action.character < 0) continue;
+      action.fake_hadoken =
+          fake_hadokens_[size_t(side)].Update(action, memory.U8(G::kFakeHadokenMarks + uint32_t(side)) != 0);
       const std::string label = MoveLabel(action);
       const float width = float(GameTextWidth(*font_, label)) * kFontScale;
       const float left = side == 0 ? kNameLeft : kNameRight - width;
@@ -150,6 +151,7 @@ class MoveOverlay final : public rex::ui::ImGuiDialog {
   std::filesystem::path archive_;
   bool tried_ = false;
   std::optional<GameFont> font_;
+  std::array<FakeHadokenTracker, 2> fake_hadokens_;
   std::unique_ptr<rex::ui::ImmediateTexture> texture_;
 };
 
