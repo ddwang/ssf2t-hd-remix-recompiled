@@ -279,6 +279,30 @@ class TestInstanceManager(unittest.TestCase):
             self.assertFalse(work.exists())
             self.assertEqual(mgr.list_instances(), [])
 
+    def test_launch_rejects_bad_startup_timeout_and_case_only_name_clash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_script = Path(tmp) / "fake_game.py"
+            fake_script.write_text(FAKE_GAME_SCRIPT, encoding="utf-8")
+            work = Path(tmp) / "instances"
+            mgr = InstanceManager(work_dir=work)
+            try:
+                for bad in (float("nan"), float("inf"), 0.0, -1.0):
+                    with self.subTest(startup_timeout=bad):
+                        with self.assertRaises(ValueError):
+                            mgr.launch("p1", LaunchConfig(executable=sys.executable, startup_timeout=bad))
+                self.assertFalse(work.exists())
+                with self.assertRaises(ValueError):
+                    discover_port_file(Path(tmp) / "never", timeout=float("nan"))
+
+                cfg = LaunchConfig(executable=sys.executable, extra_args=[str(fake_script)], startup_timeout=5.0)
+                first = mgr.launch("P1", cfg)
+                with self.assertRaises(ValueError):
+                    mgr.launch("p1", cfg)
+                self.assertTrue(first.is_running())
+                self.assertEqual([item["name"] for item in mgr.list_instances()], ["P1"])
+            finally:
+                mgr.stop_all()
+
     def test_paths_resolved_user_data_isolated_and_stop_drops_client(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fake_script = Path(tmp) / "fake_game.py"

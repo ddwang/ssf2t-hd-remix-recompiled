@@ -10,6 +10,7 @@ Standard library only.
 """
 from __future__ import annotations
 
+import math
 import os
 import re
 import subprocess
@@ -111,7 +112,13 @@ class InstanceManager:
 
     def launch(self, name: str, config: LaunchConfig) -> ManagedInstance:
         _validate_instance_name(name)
+        if not (math.isfinite(config.startup_timeout) and config.startup_timeout > 0):
+            raise ValueError(f"startup_timeout must be a positive number of seconds, not {config.startup_timeout!r}")
         with self._lock:
+            # Windows directory names ignore case, so "P1" and "p1" would share one instance directory.
+            for other in self._instances:
+                if other != name and other.casefold() == name.casefold():
+                    raise ValueError(f"instance name {name!r} differs only in case from instance {other!r}")
             if name in self._instances:
                 # Also covers a dead instance: _stop_locked closes its stale client.
                 self._stop_locked(name)

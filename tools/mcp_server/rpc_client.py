@@ -8,6 +8,7 @@ lazily and re-opened transparently on a broken pipe / reset, so callers can trea
 from __future__ import annotations
 
 import json
+import math
 import socket
 import threading
 import time
@@ -36,10 +37,10 @@ def discover_port_file(
     """Wait until ``path`` exists and holds a valid integer port in ``1..65535``.
 
     Returns the port. Raises :class:`TimeoutError` if ``timeout`` seconds elapse
-    first, or :class:`ValueError` if ``timeout`` is negative.
+    first, or :class:`ValueError` if ``timeout`` is negative or not finite.
     """
-    if timeout < 0:
-        raise ValueError("timeout must be >= 0")
+    if not (math.isfinite(timeout) and timeout >= 0):
+        raise ValueError("timeout must be a finite number >= 0")
     p = Path(path)
     deadline = time.monotonic() + timeout
     while True:
