@@ -1051,9 +1051,7 @@ void FightStep(PPCContext& ctx, uint8_t* base, const GuestCalls& calls) {
   if (CodeMatches<G>(base)) {
     const ssf2t::test_rpc::FightStepAction action = ssf2t::test_rpc::OnGameFightStep<G>(ctx, base, calls);
     if (action == ssf2t::test_rpc::FightStepAction::kHold) {
-      g_test_rpc_held_frame = true;
-      // The fight loop counts a frame just before this step; a held frame is uncounted, as under the game's own pause.
-      ssf2t::StoreBE32(base, G::kFrameCounter, ssf2t::LoadBE32(base, G::kFrameCounter) - 1);
+      g_test_rpc_held_frame = true;  // OnGameFightStep already uncounted the frame
       return;
     }
   }

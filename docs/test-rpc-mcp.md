@@ -108,7 +108,9 @@ Behavior notes:
 - Injected input words use the game's pad bits: right `0x1`, left `0x2`,
   down `0x4`, up `0x8`, Start `0x8000`. Tokens `F` and `B` resolve from the
   fighter's facing. An injected Start does not open the pause menu.
-  Training mode's dummy (side 1) ignores pad input.
+  Training mode's dummy (side 1) ignores pad input. When a side's queued
+  inputs run out, it gets no buttons for two more frames, so the game sees
+  every button released.
 - Events and `wait_until` advance once per presented frame.
 - `request_quit` sends its reply, then exits the process as closing the
   window does.

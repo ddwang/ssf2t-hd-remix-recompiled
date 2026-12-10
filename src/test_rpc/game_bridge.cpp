@@ -376,18 +376,24 @@ class GameRuntimeBridge final : public IRuntimeBridge {
 
     // The stepped frame, its frame tail included, is complete. One stepped for an earlier StepFrames call (the fight
     // left the loop mid-step and the call timed out) is not counted.
-    if (step_in_flight_) {
-      step_in_flight_ = false;
-      if (step_in_flight_epoch_ == step_epoch_.load()) steps_done_.fetch_add(1, std::memory_order_release);
-    }
+    const bool step_done = step_in_flight_ && step_in_flight_epoch_ == step_epoch_.load();
+    step_in_flight_ = false;
+    bool hold = false;
     if (paused_.load(std::memory_order_relaxed)) {
       uint32_t pending = step_pending_.load();
       while (pending > 0 && !step_pending_.compare_exchange_weak(pending, pending - 1)) {
       }
-      if (pending == 0) return FightStepAction::kHold;  // queued inputs wait for a frame that advances
-      step_in_flight_ = true;
-      step_in_flight_epoch_ = step_epoch_.load();
+      hold = pending == 0;
+      if (!hold) {
+        step_in_flight_ = true;
+        step_in_flight_epoch_ = step_epoch_.load();
+      }
     }
+    // The fight loop counts a frame just before this step; a held frame is uncounted, as under the game's own pause.
+    // Uncount it before publishing the step, so StepFrames reads the frame it stopped on.
+    if (hold) StoreBE32(base, G::kFrameCounter, LoadBE32(base, G::kFrameCounter) - 1);
+    if (step_done) steps_done_.fetch_add(1, std::memory_order_release);
+    if (hold) return FightStepAction::kHold;  // queued inputs wait for a frame that advances
 
     SetInjectedInputs<G>(ctx, base, calls);
     return FightStepAction::kRun;
@@ -409,6 +415,7 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   std::atomic<uint64_t> step_epoch_{0};  // bumped by each StepFrames call
   bool step_in_flight_ = false;          // guest thread only
   uint64_t step_in_flight_epoch_ = 0;    // guest thread only
+  uint8_t release_frames_[2] = {};       // guest thread only: neutral frames left after a side's queue ran out
 
   mutable std::mutex input_mutex_;
   InputScriptQueue inputs_;
@@ -419,15 +426,28 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   uint64_t next_sim_generation_ = 0;  // guarded by sim_mutex_
 
   // Sets queued words through the game's own set-input command, as the rollback core does. The command's input decode
-  // derives the pressed and released edges from the word it decoded last frame, so a held button presses once, and
-  // both sides can be set in one frame (checked live: a 60-frame LP hold gives one jab, and a 1-frame P1 tap still
-  // jabs while P2 is injected on the same frame).
+  // derives the input table's pressed and released edges from the word it decoded last frame, and fighters take their
+  // edges from the game's per-frame input history (kInputHistoryStep), so a held button presses once and both sides
+  // can be set in one frame (checked live: a 60-frame LP hold gives one jab, and a 1-frame P1 tap still jabs while P2
+  // is injected on the same frame).
+  //
+  // Once a side's queue runs out, it gets no buttons for two frames: the first releases what was held and the second
+  // clears that released edge. The frame tail refreshes only a side with a controller, so without this a side with
+  // none keeps its last injected word and edges (checked live: Arcade's P2 kept a tap's pressed and released bits).
   template <typename G>
   void SetInjectedInputs(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls) {
     std::optional<uint16_t> words[2];
     {
       std::lock_guard lock(input_mutex_);
       for (int side = 0; side < 2; ++side) words[side] = inputs_.PopFrame(side);
+    }
+    for (int side = 0; side < 2; ++side) {
+      if (words[side]) {
+        release_frames_[side] = 2;
+      } else if (release_frames_[side] > 0) {
+        words[side] = 0;
+        --release_frames_[side];
+      }
     }
     if (!words[0] && !words[1]) return;
     netplay::GuestSimulation<G> sim(ctx, base, calls);

@@ -23,7 +23,7 @@ struct AppBridgeCallbacks {
 // What the sim-step hook does with an offline fight frame.
 enum class FightStepAction {
   kRun,   // run the normal step (any queued P1/P2 inputs are already set)
-  kHold,  // paused: skip the step, and the frame tail's simulation work with it
+  kHold,  // paused: skip the step, and the frame tail's simulation work with it (the frame is already uncounted)
 };
 
 // Starts the loopback Test RPC server if `--test_rpc_port` >= 0 or `--test_rpc_port_file` is non-empty.
