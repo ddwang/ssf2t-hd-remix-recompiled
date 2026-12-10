@@ -155,7 +155,6 @@ inline std::string ShownText(const std::string& english) {
 // The overlay text for one fighter, in the active language: a named special, the normal's stance and button, or the
 // fighter's stance. Empty while the fighter stands, walks or recovers.
 inline std::string MoveLabel(const FighterAction& a) {
-  if (const std::string_view host = HostMoveName(a.host_move); !host.empty()) return ShownText(std::string(host));
   switch (a.state) {
     case kStateCrouch:
       return ShownText("Crouching");
@@ -170,6 +169,8 @@ inline std::string MoveLabel(const FighterAction& a) {
       }
       return ShownText(a.stance == kCrouchStance ? "Crouching" : "Standing") + " " + AttackButton(a.button, a.strength);
     case kStateSpecial: {
+      // An Ultra fighter's own move lasts only while its carrier is in a special; the host clears it lazily.
+      if (const std::string_view host = HostMoveName(a.host_move); !host.empty()) return ShownText(std::string(host));
       const std::string_view name = SpecialVariantName(a);
       return ShownText(name.empty() ? "Special" : std::string(name));
     }

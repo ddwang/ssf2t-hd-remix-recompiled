@@ -13,6 +13,7 @@
 
 #include "aspect_ratio.h"
 #include "character/akuma_portrait.h"
+#include "character/ultra_fight.h"
 #include "game_font.h"
 #include "netplay/fight_snapshot.h"
 #include "netplay/guest_netplay.h"
@@ -105,7 +106,11 @@ class MoveOverlay final : public rex::ui::ImGuiDialog {
     const UiToScreen map = HudMapping(io.DisplaySize);
     for (int side = 0; side < 2; ++side) {
       FighterAction action = ReadFighterAction(memory, block + netplay::kFighterOffsets[side]);
-      action.host_move = character::GlobalHostMoves().For(side).kind;
+      // A side that is no longer Evil Ryu or Violent Ken can keep its last host move until the next select reset.
+      const uint8_t* base = kernel->memory()->virtual_membase();
+      if (character::EvilRyuOnSide<G>(base, side) || character::ViolentKenOnSide<G>(base, side)) {
+        action.host_move = character::GlobalHostMoves().For(side).kind;
+      }
       if (action.character < 0) continue;
       const std::string label = MoveLabel(action);
       const float width = float(GameTextWidth(*font_, label)) * kFontScale;
