@@ -203,12 +203,20 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     if (!base && !host.overlays.launcher_open) return {};
     netplay::GuestMemory mem{base};
 
+    GameStateSnapshot state;
 #if SSF2T_TITLE_UPDATE_IMAGE
     if (cb->guest == GuestVersion::kTitleUpdate023) {
-      return ReadGameState<TitleUpdate023StateTraits>(mem, host);
-    }
+      state = ReadGameState<TitleUpdate023StateTraits>(mem, host);
+    } else
 #endif
-    return ReadGameState<Base013StateTraits>(mem, host);
+    {
+      state = ReadGameState<Base013StateTraits>(mem, host);
+    }
+    // While held, the fight loop counts each frame just before OnFightStep uncounts it; report the settled count.
+    if (const uint64_t held = held_frame_.load(); held != kNoHeldFrame && state.frame == uint32_t(held) + 1) {
+      state.frame = uint32_t(held);
+    }
+    return state;
   }
 
   void SetPaused(bool paused) override {
@@ -391,7 +399,13 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     }
     // The fight loop counts a frame just before this step; a held frame is uncounted, as under the game's own pause.
     // Uncount it before publishing the step, so StepFrames reads the frame it stopped on.
-    if (hold) StoreBE32(base, G::kFrameCounter, LoadBE32(base, G::kFrameCounter) - 1);
+    if (hold) {
+      const uint32_t frame = LoadBE32(base, G::kFrameCounter) - 1;
+      StoreBE32(base, G::kFrameCounter, frame);
+      held_frame_.store(frame);
+    } else {
+      held_frame_.store(kNoHeldFrame);
+    }
     if (step_done) steps_done_.fetch_add(1, std::memory_order_release);
     if (hold) return FightStepAction::kHold;  // queued inputs wait for a frame that advances
 
@@ -413,6 +427,8 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   std::atomic<uint32_t> step_pending_{0};
   std::atomic<uint64_t> steps_done_{0};
   std::atomic<uint64_t> step_epoch_{0};  // bumped by each StepFrames call
+  static constexpr uint64_t kNoHeldFrame = ~0ull;
+  std::atomic<uint64_t> held_frame_{kNoHeldFrame};  // the frame count the fight is held at
   bool step_in_flight_ = false;          // guest thread only
   uint64_t step_in_flight_epoch_ = 0;    // guest thread only
   uint8_t release_frames_[2] = {};       // guest thread only: neutral frames left after a side's queue ran out
