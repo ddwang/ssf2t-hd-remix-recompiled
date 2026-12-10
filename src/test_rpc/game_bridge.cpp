@@ -197,6 +197,7 @@ class GameRuntimeBridge final : public IRuntimeBridge {
     for (int side = 0; side < 2; ++side) {
       host.requested_identity[size_t(side)] = character::RequestedIdentity(side);
       host.host_move[size_t(side)] = character::GlobalHostMoves().For(side).kind;
+      host.fake_hadoken[size_t(side)] = fake_hadoken_[side].load(std::memory_order_relaxed);
     }
 
     // The launcher runs before the guest has memory; ReadGameState reports it without reading any.
@@ -382,6 +383,7 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   template <typename G>
   FightStepAction OnFightStep(PPCContext& ctx, uint8_t* base, const netplay::GuestCalls& calls) {
     ServicePendingCommand<G>(ctx, base, calls);
+    TrackFakeHadokens<G>(base);
 
     // The stepped frame, its frame tail included, is complete. One stepped for an earlier StepFrames call (the fight
     // left the loop mid-step and the call timed out) is not counted.
@@ -416,6 +418,24 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   }
 
  private:
+  // Follows the fight's fake Hadokens for move_label, as the move overlay does, whether or not it is shown.
+  template <typename G>
+  void TrackFakeHadokens(const uint8_t* base) {
+    const netplay::GuestMemory mem{base};
+    const uint32_t block = mem.U32(G::kFighterBlockPointer);
+    if (!netplay::PlausibleGuestPointer(block)) return;
+    for (int side = 0; side < 2; ++side) {
+      const uint32_t fighter = block + netplay::kFighterOffsets[side];
+      FighterAction a;
+      a.character = netplay::FighterCharacter(mem, fighter);
+      a.state = mem.U8(fighter + 0x03);
+      a.step = mem.U8(fighter + 0x04);
+      if (a.character >= 0) a.move = mem.U8(fighter + kSpecials[size_t(a.character)].offset);
+      const bool marked = mem.U8(G::kFakeHadokenMarks + uint32_t(side)) != 0;
+      fake_hadoken_[side].store(fake_hadokens_[side].Update(a, marked), std::memory_order_relaxed);
+    }
+  }
+
   // The frame tail runs undrawn frames until the frames it counted match the time on its timer. Restart both on a held
   // frame, as the game does on each frame of its own pause; otherwise the fight runs fast after a resume to make up
   // for the time it was held. The timer is {f64 seconds per tick, u64 start tick}.
@@ -444,6 +464,8 @@ class GameRuntimeBridge final : public IRuntimeBridge {
   std::atomic<uint64_t> held_frame_{kNoHeldFrame};  // the frame count the fight is held at
   bool step_in_flight_ = false;          // guest thread only
   uint64_t step_in_flight_epoch_ = 0;    // guest thread only
+  FakeHadokenTracker fake_hadokens_[2];  // guest thread only
+  std::atomic<bool> fake_hadoken_[2]{};
   uint8_t release_frames_[2] = {};       // guest thread only: neutral frames left after a side's queue ran out
 
   mutable std::mutex input_mutex_;

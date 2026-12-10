@@ -27,6 +27,7 @@ struct HostStateContext {
   std::array<character::FighterIdentity, 2> requested_identity{character::FighterIdentity::kGuest,
                                                                character::FighterIdentity::kGuest};
   std::array<character::HostMoveKind, 2> host_move{character::HostMoveKind::kNone, character::HostMoveKind::kNone};
+  std::array<bool, 2> fake_hadoken{};
 };
 
 // The fighter's facing byte: nonzero while it faces right (ultra_moves_hook.cpp kFacing).

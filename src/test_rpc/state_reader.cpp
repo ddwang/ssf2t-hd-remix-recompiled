@@ -172,7 +172,7 @@ FighterState ReadFighterStateFromRaw(int side, int guest_character, bool hidden_
   a.strength = strength;
   a.stance = stance;
   a.airborne = airborne;
-  a.projectile = projectile;
+  a.fake_hadoken = host.fake_hadoken[size_t(side)];
   a.host_move = host.host_move[size_t(side)];
 
   if (resolved_guest >= 0 || a.host_move != character::HostMoveKind::kNone) {
