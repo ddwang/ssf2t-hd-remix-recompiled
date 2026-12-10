@@ -101,14 +101,18 @@ void OnlineService::SetNetwork(const NetworkSettings& network) {
     identity_loaded_ = false;
     capabilities_ = {};
   } else {
-    // STUN and UPnP only shape the connection test: drop a test of the old ones and keep the lobby connection.
+    // The lobby does not depend on STUN and UPnP: drop a test of the old ones and keep the connection.
     test_.reset();
     testing_ = false;
     test_probe_.reset();
   }
+  const bool new_stun = current.stun != network.stun;
+  current = network;
+  if (!new_stun) return;
   stun_lookup_.reset();
   stun_servers_.reset();
-  current = network;
+  // A match that waits for the old servers asks the new ones instead.
+  if (udp_setup_ == UdpSetup::kDiscovering && !stun_started_) LookUpStunServers();
 }
 
 void OnlineService::Apply(const UserSettings& settings) {
@@ -1194,7 +1198,10 @@ void OnlineService::BeginUdpSetup() {
   transport_ = MatchTransport::kDirectProbing;
   stun_started_ = false;
   mapped_ = {};
-  if (stun_servers_ || stun_lookup_) return;
+  if (!stun_servers_ && !stun_lookup_) LookUpStunServers();
+}
+
+void OnlineService::LookUpStunServers() {
   auto lookup = std::make_shared<StunLookup>();
   stun_lookup_ = lookup;
   const auto resolve = config_.resolve_stun ? config_.resolve_stun : &ResolveStunServers;

@@ -300,6 +300,7 @@ class OnlineService {
   void CollectTest();
   void SendEndpoint();
   void BeginUdpSetup();
+  void LookUpStunServers();
   // Nothing while the lookup is still running; empty when no STUN server could be found.
   std::optional<std::vector<netplay::Endpoint>> StunServers();
   void PumpUdpSetup(double now);
