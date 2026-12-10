@@ -18,6 +18,7 @@ Keep game files, generated C++, downloaded dependencies, and build output in the
 
 Keep macOS filesystem, process, and diagnostics calls in the existing platform modules. Use SDL for the existing window, short-lived dialogs, audio, and input where supported.
 The launcher must select the staged Vulkan loader and enumerate portability devices. An offline launch must work without contacting the lobby or updater.
+The app bundle does not include OpenSSL. Online play over `wss://`, including the official lobby and bug reports, loads `libssl.3.dylib` from Homebrew (`brew install openssl@3`). Without it those connections fail with "TLS is unavailable"; offline play and the local lobby (`ws://`) still work.
 
 ## Acceptance
 
