@@ -34,7 +34,7 @@ struct FighterAction {
   uint8_t strength = 0;
   uint8_t stance = 0;
   uint8_t airborne = 0;
-  uint16_t projectile = 0;
+  bool fake_hadoken = false;
   character::HostMoveKind host_move = character::HostMoveKind::kNone;
 };
 
@@ -88,11 +88,26 @@ inline std::string_view SpecialName(int character, uint8_t move) {
   return move / 2 < names.size() ? names[move / 2] : std::string_view{};
 }
 
+// Tells one fighter's fake Hadokens from real ones. The game marks a fake only until its release, where the mark stops
+// the fireball, so this remembers the mark until the move ends.
+class FakeHadokenTracker {
+ public:
+  // `marked` is the game's mark for the fighter's side. Call it every frame.
+  bool Update(const FighterAction& a, bool marked) {
+    const bool hadoken = a.character == character::kRyuGuestCharacter && a.state == kStateSpecial && a.move == 0;
+    fake_ = hadoken && (a.step < kFireballStep ? marked : fake_);
+    return fake_;
+  }
+
+ private:
+  bool fake_ = false;
+};
+
 // The game's name for a special the id alone doesn't tell apart, checked in the game per character.
 inline std::string_view SpecialVariantName(const FighterAction& a) {
   switch (a.character) {
     case character::kRyuGuestCharacter:  // A fake Hadoken throws no fireball.
-      if (a.move == 0 && a.step >= kFireballStep && a.projectile == 0) return "Fake Hadoken";
+      if (a.move == 0 && a.fake_hadoken) return "Fake Hadoken";
       break;
     case character::kKenGuestCharacter:  // The overhead follows any of the three Special Kicks.
       if (a.move >= 8 && a.move <= 12 && a.step == kSpecialFollowUpStep) return "Overhead Kick";
