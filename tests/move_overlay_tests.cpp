@@ -153,11 +153,12 @@ int main() {
 
   // Variants the special id doesn't tell apart.
   FighterAction hadoken = Special(kRyu, 0);
-  hadoken.step = kFireballStep;
-  hadoken.projectile = 0x1840;
   CHECK(MoveLabel(hadoken) == "Hadoken");
-  hadoken.projectile = 0;
+  hadoken.fake_hadoken = true;
   CHECK(MoveLabel(hadoken) == "Fake Hadoken");
+  FighterAction shoryuken = Special(kRyu, 4);
+  shoryuken.fake_hadoken = true;
+  CHECK(MoveLabel(shoryuken) == "Shoryuken");
   FighterAction overhead = Special(kKen, 8);
   overhead.step = kSpecialFollowUpStep;
   CHECK(MoveLabel(overhead) == "Overhead Kick");
@@ -183,6 +184,28 @@ int main() {
   CHECK(MoveLabel(host) == "Inazuma Kick");
   CHECK(SpecialName(-1, 0).empty());
   CHECK(SpecialName(online::kCharacterCount, 0).empty());
+
+  // The game's fake mark is cleared at the release, so the tracker keeps what the windup showed until the move ends.
+  {
+    FakeHadokenTracker tracker;
+    FighterAction windup = Special(kRyu, 0);
+    windup.step = 2;
+    FighterAction release = windup;
+    release.step = kFireballStep;
+    CHECK(!tracker.Update(release, false));  // first seen after the release
+    CHECK(tracker.Update(windup, true));
+    CHECK(tracker.Update(release, false));
+    CHECK(tracker.Update(release, false));
+    CHECK(!tracker.Update(windup, false));  // a real one straight after
+    CHECK(!tracker.Update(release, false));
+    CHECK(tracker.Update(windup, true));
+    CHECK(!tracker.Update(Action(0), true));  // standing: the mark alone names nothing
+    CHECK(!tracker.Update(release, false));
+    FighterAction ken = Special(kKen, 0);
+    CHECK(!tracker.Update(ken, true));
+    CHECK(tracker.Update(windup, true));
+    CHECK(!tracker.Update(Special(kRyu, 2), false));  // another special
+  }
 
   // UTF-8 text walks by code point, so the font's Latin-1 glyphs are found.
   {

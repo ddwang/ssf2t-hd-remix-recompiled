@@ -73,6 +73,7 @@ struct Base013Netplay {
   static constexpr uint32_t kInputHistoryStep = 0x8237B170;
   static constexpr uint32_t kRngState = 0x83C3393C;
   static constexpr uint32_t kSideOrder = 0x83C19C4C;
+  static constexpr uint32_t kFakeHadokenMarks = 0x83C19C40;  // a byte per side
   static constexpr uint32_t kRandStep = 0x823E1CF0;
   static constexpr uint32_t kSideSetup = 0x82318618;
   static constexpr uint32_t kNetActiveQuery = 0x8241CC08;
@@ -154,6 +155,7 @@ struct TitleUpdate023Netplay {
   static constexpr uint32_t kInputHistoryStep = 0x8237B240;
   static constexpr uint32_t kRngState = 0x83C33E54;
   static constexpr uint32_t kSideOrder = 0x83C19CCC;
+  static constexpr uint32_t kFakeHadokenMarks = 0x83C19CC0;  // a byte per side
   static constexpr uint32_t kRandStep = 0x823E23C8;
   static constexpr uint32_t kSideSetup = 0x82318558;
   static constexpr uint32_t kNetActiveQuery = 0x8241D2E0;
