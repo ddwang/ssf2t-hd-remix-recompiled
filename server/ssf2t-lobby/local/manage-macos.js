@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { PROTOCOL, SERVICE } from '../src/protocol.js';
@@ -10,7 +10,9 @@ import { PROTOCOL, SERVICE } from '../src/protocol.js';
 const label = 'org.ssf2t-hd-remix.local-lobby';
 const domain = `gui/${process.getuid()}`;
 const target = `${domain}/${label}`;
-const [action, profile] = process.argv.slice(2);
+const [action, profileArgument] = process.argv.slice(2);
+// launchd runs the job from /, so the database and log paths in its plist must not be relative.
+const profile = profileArgument && resolve(profileArgument);
 const [stopped, running, external, occupied, failed] = [0, 10, 11, 12, 13];
 const launchctl = (...args) => spawnSync('/bin/launchctl', args, { encoding: 'utf8', timeout: 3000 });
 

@@ -24,7 +24,11 @@ void OnlinePage::RunLobbyAction(const char* action) {
 void OnlinePage::DrawLocalLobby(trg::Ui& ui) {
   int result = 0;
   if (lobby_action_ && SDL_WaitProcess(lobby_action_.get(), false, &result)) {
-    local_lobby_ = static_cast<LocalLobby>(result);
+    // manage-macos.js exits with a LocalLobby value; anything else (node failing to load it, a signal) is a failure,
+    // which also stops the status checks from repeating.
+    const bool known = result == int(LocalLobby::kStopped) ||
+                       (result >= int(LocalLobby::kRunning) && result <= int(LocalLobby::kFailed));
+    local_lobby_ = known ? static_cast<LocalLobby>(result) : LocalLobby::kFailed;
     lobby_action_.reset();
     lobby_progress_ = nullptr;
     next_lobby_check_ = ImGui::GetTime() + 8;

@@ -3,6 +3,8 @@
 import { createHash } from 'node:crypto';
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
+// How long a closed connection waits for the client to close its side before the socket is dropped.
+export const CLOSE_GRACE_MS = 2000;
 
 export function acceptKey(key) {
   return createHash('sha1').update(key + GUID).digest('base64');
@@ -55,6 +57,8 @@ export function upgrade(req, socket, { onText, onBinary = () => {}, onClose, max
       payload.writeUInt16BE(code, 0);
       payload.write(reason, 2);
       socket.end(frame(8, payload));
+      // A client that never closes its side would hold the socket, and a graceful shutdown, open forever.
+      setTimeout(() => socket.destroy(), CLOSE_GRACE_MS).unref();
     },
   };
   const finish = () => {

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { connect } from 'node:net';
 import { after, before, test } from 'node:test';
 
 import { startLobbyServer } from '../local/server.js';
+import { CLOSE_GRACE_MS } from '../local/ws.js';
 import { GAME_ID, PROTOCOL, RELAY, SERVICE, WORKER_BUILD, encodeRelayFrame } from '../src/protocol.js';
 import { identity } from './harness.js';
 
@@ -136,6 +139,20 @@ test('relay frames cross real WebSockets as binary, both ways, next to JSON sign
   assert.equal((await b.call('ping')).code, 'ok');
   await a.call('match.leave', { match: created.match });
   assert.equal((await b.next((m) => m.ev === 'match.ended')).reason, 'left');
+});
+
+test('shutdown does not wait on a client that never closes its side', async () => {
+  const lobby = await startLobbyServer({ port: 0 });
+  const client = connect({ port: lobby.port, host: '127.0.0.1', allowHalfOpen: true });
+  client.on('error', () => {});
+  await once(client, 'connect');
+  client.write('GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
+    'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n');
+  await once(client, 'data');
+  const started = Date.now();
+  await lobby.close();
+  assert.ok(Date.now() - started < CLOSE_GRACE_MS + 1500, `close took ${Date.now() - started} ms`);
+  client.destroy();
 });
 
 test('closing a socket makes the friend go offline for the other player', async () => {
