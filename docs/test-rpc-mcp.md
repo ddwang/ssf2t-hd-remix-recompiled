@@ -101,7 +101,7 @@ Behavior notes:
 
 - Test RPC drives offline fights only. During an online fight the rollback
   core owns the simulation, so pause, stepping and input injection do
-  nothing.
+  nothing, and `move_label` does not tell fake Hadokens from real ones.
 - `step_frames` steps only while paused and returns the number of frames it
   actually advanced. Outside a fight it returns `0` after its timeout.
 - While paused, the state's `frame` stays put, and each stepped frame adds one.

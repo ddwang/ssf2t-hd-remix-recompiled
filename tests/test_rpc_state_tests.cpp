@@ -142,6 +142,10 @@ void TestActiveFightRead(const char* tag) {
   Check(evil.fighters[0].character_id == ssf2t::online::kEvilRyuCharacter, "P1 Evil Ryu when requested and enabled");
   Check(evil.fighters[0].move_label == "Ashura Senku", "P1 host move label");
 
+  HostStateContext fake = host;
+  fake.fake_hadoken[0] = true;
+  Check(ReadGameState<Traits>(mem, fake).fighters[0].move_label == "Fake Hadoken", "P1 Fake Hadoken move label");
+
   // Outside the fight loop the fight work and fighter block are a previous fight's leftovers and are not read.
   mem.SetU32(N::kStateFunction, N::kFightLoop + 4);
   const GameStateSnapshot menu = ReadGameState<Traits>(mem, host);
