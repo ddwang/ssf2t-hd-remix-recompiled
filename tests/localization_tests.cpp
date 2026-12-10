@@ -598,7 +598,7 @@ const WidgetText kWidgetTexts[] = {
     {"Choice", {0, 1}},    {"Combo", {0, 1}},      {"InputText", {0, 1, 3}},  {"Info", {0, 1}},
     {"ButtonRow", {0, 1, 2}}, {"ConfirmRow", {0, 1, 2, 3, 4, 5}}, {"FolderRow", {0, 1, 2}}, {"Heading", {0}},
     {"Paragraph", {0}},    {"Help", {0}},          {"Section", {0}},          {"StatusCard", {1, 2}},
-    {"SetStatus", {0}},    {"AccentButton", {0}},  {"SponsorCard", {0, 1}},
+    {"SetStatus", {0}},    {"AccentButton", {0}},
 };
 
 // The arguments of the call whose '(' is just before `at`; `at` ends on the closing ')'.

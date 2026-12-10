@@ -240,7 +240,6 @@ void TestFooterShortcutsAreUnchanged() {
   CHECK(Has(launcher, "c.hints = \"Enter  Play     Alt+F4  Quit     Ctrl+S  Save\";"));
   CHECK(Has(launcher, "c.note = \"Play applies the changes. Save keeps them without starting.\";"));
   CHECK(Has(launcher, "c.save_on_play = false;"));
-  CHECK(!Has(launcher, "c.sponsor") && !Has(launcher, "ui.SponsorCard("));
   CHECK(Has(launcher, "c.fonts.size = trg::layout::kTextBody;"));
   CHECK(Has(launcher, "const ImVec4 kAccent = ImVec4(1.00f, 0.52f, 0.08f, 1.0f);"));
 }
@@ -253,7 +252,7 @@ void TestPatchedLauncherCarriesTheVisualSystem() {
   for (const char* marker :
        {"SidebarRowFor(", "layout::SidebarWidth(", "OutlinePanel(", "page.icon ? page.icon(icon_pixels)",
         "DisplayFramebufferScale", "DrawKeyHints(", "ParseKeyHints(", "StableContentWidth(", "SetNextWindowContentSize(",
-        "DrawRowLines(", "PanelBorderWidth(", "RowEmphasized(", "InfoGrid(", "fits_note", "T(\"Quit\")", "T(\"Save\")",
+        "DrawRowLines(", "PanelBorderWidth(", "RowEmphasized(", "InfoGrid(", "T(\"Quit\")", "T(\"Save\")",
         "DrawPlayButton(", "ImGuiKey_S, false"}) {
     CHECK(Has(trg, marker));
   }
@@ -261,7 +260,7 @@ void TestPatchedLauncherCarriesTheVisualSystem() {
   std::vector<std::string> names;
   for (const fs::directory_entry& entry : fs::directory_iterator(patches)) names.push_back(entry.path().filename().string());
   std::sort(names.begin(), names.end());
-  CHECK(names.size() >= 15);
+  CHECK(names.size() >= 13);
   CHECK(Has(trg, "host_pixel_ratio_ > 0.0f ? host_pixel_ratio_ : ImGui::GetIO().DisplayFramebufferScale.x"));
   CHECK(Has(trg, "const float framebuffer = pixel_ratio_;"));
   CHECK(Has(trg, "int(layout::kSidebarIcon * s_ * framebuffer + 0.5f)"));

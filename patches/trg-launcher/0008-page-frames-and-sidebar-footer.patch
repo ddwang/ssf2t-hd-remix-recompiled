@@ -1,5 +1,5 @@
 diff --git a/include/trg/launcher.h b/include/trg/launcher.h
-index 4773d5d..8594533 100644
+index 7974749..f3cf094 100644
 --- a/include/trg/launcher.h
 +++ b/include/trg/launcher.h
 @@ -32,6 +32,8 @@
@@ -68,7 +68,7 @@ index 4773d5d..8594533 100644
  // ------------------------------------------------------------------ theme ---
  struct Theme {
    ImVec4 bg;            // window background, behind everything
-@@ -367,9 +319,10 @@ class Launcher {
+@@ -356,9 +308,10 @@ class Launcher {
  
    bool Save();  // settings + on_save, with a status line
    void SetStatus(std::string text, double seconds = 4.0);
@@ -80,7 +80,7 @@ index 4773d5d..8594533 100644
    void RequestPlay() { want_play_ = true; }
    // Shows a pop-up over the launcher (the same one before_play uses).
    void ShowPrompt(PlayPrompt prompt);
-@@ -397,7 +350,7 @@ class Launcher {
+@@ -386,7 +339,7 @@ class Launcher {
    LauncherConfig config_;
    Ui ui_;
    float s_ = 1.0f;
@@ -247,11 +247,11 @@ index 0000000..4d7e11e
 +
 +}  // namespace trg
 diff --git a/src/launcher.cpp b/src/launcher.cpp
-index b18a14e..ee36dd4 100644
+index 8ff2985..4b721c4 100644
 --- a/src/launcher.cpp
 +++ b/src/launcher.cpp
-@@ -141,6 +141,44 @@ float SponsorButtonWidth(const SponsorLink& sponsor, ImFont* font, float font_si
-   return text + SponsorIconSize(font_size) + 8 * scale + 28 * scale;
+@@ -128,6 +128,44 @@ float LinkText(ImDrawList* dl, const char* id, ImVec2 pos, ImFont* font, float s
+   return extent.x;
  }
  
 +// From the top of a line to the middle of its capitals, which is where the eye puts the text's centre.
@@ -292,10 +292,10 @@ index b18a14e..ee36dd4 100644
 +  return hints.empty() ? 0.0f : x - at.x - layout::kKeyHintGap * s;
 +}
 +
- bool SponsorButton(const char* id, const SponsorLink& sponsor, ImVec2 pos, ImVec2 size, ImFont* font,
-                    float font_size, float scale) {
-   ImGui::SetCursorScreenPos(pos);
-@@ -295,7 +333,8 @@ void Ui::BeginRow() {
+ }  // namespace
+ 
+ // ------------------------------------------------------------------- theme --
+@@ -253,7 +291,8 @@ void Ui::BeginRow() {
      const float control_w = layout::ControlColumnWidth(ImGui::GetContentRegionAvail().x, scale_);
      in_rows_ = ImGui::BeginTable(id, 2, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp);
      if (in_rows_) {
@@ -305,7 +305,7 @@ index b18a14e..ee36dd4 100644
        ImGui::TableSetupColumn("control", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoResize, control_w);
      }
    }
-@@ -503,6 +542,17 @@ void Ui::InfoGrid(const std::vector<std::pair<std::string, std::string>>& items)
+@@ -461,6 +500,17 @@ void Ui::InfoGrid(const std::vector<std::pair<std::string, std::string>>& items)
    char id[32];
    std::snprintf(id, sizeof id, "##rows%d", rows_id_++);
    if (!ImGui::BeginTable(id, 4, ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) return;
@@ -323,7 +323,7 @@ index b18a14e..ee36dd4 100644
    for (const auto& [label, value] : items) {
      ImGui::TableNextColumn();
      ImGui::PushFont(fonts().semibold, layout::kTextLabel);
-@@ -831,7 +881,7 @@ void Ui::AchievementGrid(const std::vector<AchievementCard>& cards, int max_colu
+@@ -739,7 +789,7 @@ void Ui::AchievementGrid(const std::vector<AchievementCard>& cards, int max_colu
  Launcher::Launcher(LauncherConfig config) : config_(std::move(config)) {
    ui_.launcher_ = this;
    if (config_.fonts.size <= 0.0f) config_.fonts.size = layout::kTextBody;
@@ -332,7 +332,7 @@ index b18a14e..ee36dd4 100644
    if (config_.settings)
      for (const std::string& key : config_.restart_keys) restart_baseline_.push_back(config_.settings->Get(key));
    // Testing aid: TRG_LAUNCHER_AUTOPLAY=<frames> (or 1 for the default 120)
-@@ -948,8 +998,7 @@ int Launcher::FindPage(std::string_view name) const {
+@@ -856,8 +906,7 @@ int Launcher::FindPage(std::string_view name) const {
  
  void Launcher::GoToPage(int index) {
    if (index < 0 || index >= int(config_.pages.size())) return;
@@ -342,7 +342,7 @@ index b18a14e..ee36dd4 100644
  }
  
  void Launcher::SetStatus(std::string text, double seconds) {
-@@ -970,6 +1019,7 @@ bool Launcher::Save() {
+@@ -878,6 +927,7 @@ bool Launcher::Save() {
  
  Result Launcher::Frame() {
    IM_ASSERT(config_.settings && "LauncherConfig::settings is required");
@@ -350,7 +350,7 @@ index b18a14e..ee36dd4 100644
    Fonts& fonts = config_.fonts;
    if (!fonts.regular) fonts.regular = ImGui::GetFont();
    if (!fonts.bold) fonts.bold = fonts.semibold ? fonts.semibold : fonts.regular;
-@@ -1122,28 +1172,30 @@ void Launcher::DrawSidebar(ImVec2 size) {
+@@ -1030,28 +1080,30 @@ void Launcher::DrawSidebar(ImVec2 size) {
    const int icon_pixels = int(layout::kSidebarIcon * s_ * framebuffer + 0.5f);
    const float icon_size = float(icon_pixels) / framebuffer;
    ImGui::SetCursorPos(ImVec2(pad, pad));
@@ -386,7 +386,7 @@ index b18a14e..ee36dd4 100644
                  Col(selected ? t.on_accent : t.text), T(page.name.c_str()));
      if (page.needs_attention && page.needs_attention())
        dl->AddCircleFilled(ImVec2(pos.x + item.x - 18 * s_, pos.y + item_h * 0.5f), 4.5f * s_,
-@@ -1162,7 +1214,8 @@ void Launcher::DrawContent(ImVec2 size) {
+@@ -1070,7 +1122,8 @@ void Launcher::DrawContent(ImVec2 size) {
      ImGui::EndChild();
      return;
    }
@@ -396,7 +396,7 @@ index b18a14e..ee36dd4 100644
    const float pad = layout::kContentPadding * s_;
    const float title_y = layout::kContentTop * s_;
    ImGui::SetCursorPos(ImVec2(pad, title_y));
-@@ -1190,15 +1243,16 @@ void Launcher::DrawContent(ImVec2 size) {
+@@ -1098,15 +1151,16 @@ void Launcher::DrawContent(ImVec2 size) {
  
    ImGui::SetCursorPos(ImVec2(pad, body_y));
    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
@@ -415,7 +415,7 @@ index b18a14e..ee36dd4 100644
    ImGui::PopStyleColor();
    ImGui::EndChild();
  }
-@@ -1210,29 +1264,60 @@ void Launcher::DrawFooter(ImVec2 origin, float w, float h) {
+@@ -1118,14 +1172,43 @@ void Launcher::DrawFooter(ImVec2 origin, float w, float h) {
    const float gap = layout::kFooterGap * s_;
    const float cy = origin.y + h * 0.5f;
    ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -431,35 +431,14 @@ index b18a14e..ee36dd4 100644
 +  const float hints_w = DrawKeyHints(nullptr, hints, fonts, t, ImVec2(origin.x, cy), s_);
 +  const float separator_gap = layout::kFooterSeparatorGap * s_;
 +  const float help_x = std::floor(origin.x + hints_w + separator_gap * 2);
-+  float note_w = 0.0f;
-+  for (const std::string_view line : note)
-+    note_w = std::max(note_w, fonts.regular->CalcTextSizeA(help_size, FLT_MAX, 0.0f, line.data(), line.data() + line.size()).x);
  
    const float right = origin.x + w;
    const float quit_x = right - play_w - bw * 2 - gap * 2;
-+  float left_end = quit_x;
-   const SponsorLink& sponsor = config_.sponsor;
-   if (!sponsor.url.empty()) {
-     ImFont* font = config_.fonts.semibold;
-     const float font_size = ImGui::GetFontSize();
-     const ImVec2 size(SponsorButtonWidth(sponsor, font, font_size, s_), bh);
-     const float x = quit_x - gap - size.x;
--    const float text_w =
--        std::max(config_.fonts.regular->CalcTextSizeA(small, FLT_MAX, 0.0f, T(config_.hints.c_str())).x,
--                 config_.fonts.regular->CalcTextSizeA(small, FLT_MAX, 0.0f, T(config_.note.c_str())).x);
--    if (x >= origin.x + text_w + 20 * s_) {
-+    if (x >= help_x + note_w + gap) {
-+      left_end = x;
-       if (SponsorButton("##sponsor_footer", sponsor, ImVec2(x, cy - size.y * 0.5f), size, font, font_size, s_)) {
-         OpenUrl(sponsor.url);
-       }
-     }
-   }
 +
 +  // A long status takes the whole left side, so it never runs under the buttons.
 +  const bool show_status = !status_.empty() && ImGui::GetTime() < status_until_;
 +  const float status_w = show_status ? fonts.semibold->CalcTextSizeA(help_size, FLT_MAX, 0.0f, status_.c_str()).x : 0.0f;
-+  const bool status_only = show_status && help_x + status_w + gap > left_end;
++  const bool status_only = show_status && help_x + status_w + gap > quit_x;
 +  if (!status_only) {
 +    DrawKeyHints(dl, hints, fonts, t, ImVec2(origin.x, cy), s_);
 +    if (!hints.empty()) {

@@ -1,8 +1,8 @@
 diff --git a/src/launcher.cpp b/src/launcher.cpp
-index a5b9c69..66de52e 100644
+index fbc9389..c1198cb 100644
 --- a/src/launcher.cpp
 +++ b/src/launcher.cpp
-@@ -887,7 +887,7 @@ void Ui::AchievementCardView(const AchievementCard& a, float width) {
+@@ -780,7 +780,7 @@ void Ui::AchievementCardView(const AchievementCard& a, float width) {
    LeaveRows();
    const Theme& t = theme();
    const Fonts& f = fonts();
@@ -11,7 +11,7 @@ index a5b9c69..66de52e 100644
    const float card_w = width > 0 ? width : ImGui::GetContentRegionAvail().x;
    const float card_h = 86 * s, icon = 60 * s;
    const ImVec2 p = ImGui::GetCursorScreenPos();
-@@ -904,17 +904,18 @@ void Ui::AchievementCardView(const AchievementCard& a, float width) {
+@@ -797,17 +797,18 @@ void Ui::AchievementCardView(const AchievementCard& a, float width) {
      tx = i0.x + icon + 14 * s;
    }
    const float right = p.x + card_w - 14 * s;

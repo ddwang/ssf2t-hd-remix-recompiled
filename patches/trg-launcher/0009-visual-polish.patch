@@ -1,5 +1,5 @@
 diff --git a/include/trg/launcher.h b/include/trg/launcher.h
-index 8594533..6f68ebb 100644
+index f3cf094..f4d0550 100644
 --- a/include/trg/launcher.h
 +++ b/include/trg/launcher.h
 @@ -65,6 +65,8 @@ struct Theme {
@@ -11,7 +11,7 @@ index 8594533..6f68ebb 100644
    ImVec4 good;          // "Ready to play" card
    ImVec4 warn;          // "Game files needed" card
    ImVec4 good_dot;
-@@ -341,6 +343,7 @@ class Launcher {
+@@ -330,6 +332,7 @@ class Launcher {
    void DrawHeader(ImVec2 origin, float w, float h);
    void DrawSidebar(ImVec2 size);
    void DrawContent(ImVec2 size);
@@ -58,7 +58,7 @@ index 30e3d9b..7325e8a 100644
  
  // Where to place a line so that the point `visual_center` below its top lands on `center`.
 diff --git a/src/launcher.cpp b/src/launcher.cpp
-index ee36dd4..8b60939 100644
+index 4b721c4..c950e4b 100644
 --- a/src/launcher.cpp
 +++ b/src/launcher.cpp
 @@ -74,9 +74,9 @@ void ApplyTheme(const Theme& t, float s, float font_size) {
@@ -74,7 +74,7 @@ index ee36dd4..8b60939 100644
    c[ImGuiCol_TableRowBg] = ImVec4(0, 0, 0, 0);
    c[ImGuiCol_TableRowBgAlt] = ImVec4(0, 0, 0, 0);
    c[ImGuiCol_NavCursor] = t.accent;
-@@ -150,7 +150,7 @@ float CapCenter(ImFont* font, float size) {
+@@ -137,7 +137,7 @@ float CapCenter(ImFont* font, float size) {
  // Draws the shortcuts as keycaps and labels centred on `at.y`, or only measures them without `dl`.
  float DrawKeyHints(ImDrawList* dl, const std::vector<layout::KeyHint>& hints, const Fonts& fonts, const Theme& t,
                     ImVec2 at, float s) {
@@ -83,7 +83,7 @@ index ee36dd4..8b60939 100644
    const float cap_h = layout::kKeycapHeight * s, padding = layout::kKeycapPadding * s;
    const float cap_top = std::floor(at.y - cap_h * 0.5f);
    const float key_top = layout::CenteredTop(at.y, CapCenter(fonts.semibold, size));
-@@ -166,7 +166,7 @@ float DrawKeyHints(ImDrawList* dl, const std::vector<layout::KeyHint>& hints, co
+@@ -153,7 +153,7 @@ float DrawKeyHints(ImDrawList* dl, const std::vector<layout::KeyHint>& hints, co
          const ImVec2 min(std::floor(x), cap_top), max(min.x + cap_w, cap_top + cap_h);
          const float rounding = layout::kKeycapRounding * s;
          dl->AddRectFilled(min, max, Col(t.frame, 0.7f), rounding);
@@ -92,16 +92,7 @@ index ee36dd4..8b60939 100644
          dl->AddText(fonts.semibold, size, ImVec2(min.x + (cap_w - text_w) * 0.5f, key_top), Col(t.text),
                      hint.key.data(), key_end);
        }
-@@ -774,7 +774,7 @@ void Ui::SponsorCard(const char* message, const char* note) {
-   const float h = std::max(message_h + paragraph_gap + note_h, button.y + link_gap + link_size) + pad * 2;
-   ImDrawList* dl = ImGui::GetWindowDrawList();
-   dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Col(t.frame, 0.35f), 12 * s);
--  dl->AddRect(p, ImVec2(p.x + w, p.y + h), Col(t.frame_hot, 0.8f), 12 * s, 0, std::max(s, 1.0f));
-+  dl->AddRect(p, ImVec2(p.x + w, p.y + h), Col(t.border_panel), 12 * s, 0, layout::PassiveLineThickness(s));
- 
-   ImGui::SetCursorScreenPos(ImVec2(p.x + pad, p.y + pad));
-   ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + text_w);
-@@ -1172,7 +1172,7 @@ void Launcher::DrawSidebar(ImVec2 size) {
+@@ -1080,7 +1080,7 @@ void Launcher::DrawSidebar(ImVec2 size) {
    const int icon_pixels = int(layout::kSidebarIcon * s_ * framebuffer + 0.5f);
    const float icon_size = float(icon_pixels) / framebuffer;
    ImGui::SetCursorPos(ImVec2(pad, pad));
@@ -110,7 +101,7 @@ index ee36dd4..8b60939 100644
    const float cap_center = CapCenter(config_.fonts.semibold, ImGui::GetFontSize());
    for (int i = 0; i < int(config_.pages.size()); ++i) {
      const Page& page = config_.pages[size_t(i)];
-@@ -1206,6 +1206,7 @@ void Launcher::DrawSidebar(ImVec2 size) {
+@@ -1114,6 +1114,7 @@ void Launcher::DrawSidebar(ImVec2 size) {
    ImGui::Dummy(ImVec2(0, 0));
    ImGui::PopFont();
    ImGui::EndChild();
@@ -118,7 +109,7 @@ index ee36dd4..8b60939 100644
  }
  
  void Launcher::DrawContent(ImVec2 size) {
-@@ -1255,6 +1256,12 @@ void Launcher::DrawContent(ImVec2 size) {
+@@ -1163,6 +1164,12 @@ void Launcher::DrawContent(ImVec2 size) {
    ImGui::PopID();
    ImGui::PopStyleColor();
    ImGui::EndChild();
@@ -131,7 +122,7 @@ index ee36dd4..8b60939 100644
  }
  
  void Launcher::DrawFooter(ImVec2 origin, float w, float h) {
-@@ -1265,7 +1272,7 @@ void Launcher::DrawFooter(ImVec2 origin, float w, float h) {
+@@ -1173,7 +1180,7 @@ void Launcher::DrawFooter(ImVec2 origin, float w, float h) {
    const float cy = origin.y + h * 0.5f;
    ImDrawList* dl = ImGui::GetWindowDrawList();
    const Fonts& fonts = config_.fonts;
@@ -140,7 +131,7 @@ index ee36dd4..8b60939 100644
    const std::vector<layout::KeyHint> hints = layout::ParseKeyHints(T(config_.hints.c_str()));
    const std::vector<std::string_view> note = layout::SplitSentences(T(config_.note.c_str()));
    const float hints_w = DrawKeyHints(nullptr, hints, fonts, t, ImVec2(origin.x, cy), s_);
-@@ -1300,7 +1307,7 @@ void Launcher::DrawFooter(ImVec2 origin, float w, float h) {
+@@ -1191,7 +1198,7 @@ void Launcher::DrawFooter(ImVec2 origin, float w, float h) {
      DrawKeyHints(dl, hints, fonts, t, ImVec2(origin.x, cy), s_);
      if (!hints.empty()) {
        const float x = std::floor(origin.x + hints_w + separator_gap), half = layout::kFooterSeparator * s_ * 0.5f;

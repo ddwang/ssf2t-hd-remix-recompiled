@@ -1,26 +1,25 @@
 # Launcher visual system
 
 The launcher is the TRG Launcher (`third_party/trg-launcher`, v1.1.0, unmodified) built from a patched copy:
-`patches/trg-launcher/*.patch` are applied in order by CMake at configure time. `0001`–`0007` are the port's own
-changes (hyperlinks, download headers and allowed URLs, Linux file dialog, Ctrl+S in text inputs, the UI translator and
-the Sponsor link). `0008`–`0015` carry the launcher's layout and visual system.
+`patches/trg-launcher/*.patch` are applied in order by CMake at configure time. `0001`–`0006` are the port's own
+changes (hyperlinks, download headers and allowed URLs, Linux file dialog, Ctrl+S in text inputs and the UI
+translator). `0007`–`0013` carry the launcher's layout and visual system.
 
 ## Where the visual patches come from
 
-`0008`–`0011` reproduce the final state of the TRG layout and polish patches of the sister port that shares this
-launcher library, re-applied onto this port's patch stack and merged by hand where the translator and Sponsor patches
-differ. They add `trg/layout.h` (every metric in logical pixels) and `trg/page_navigation.h`.
+`0007`–`0010` reproduce the final state of the TRG layout and polish patches of the sister port that shares this
+launcher library, re-applied onto this port's patch stack and merged by hand where the translator patch
+differs. They add `trg/layout.h` (every metric in logical pixels) and `trg/page_navigation.h`.
 
 | This port | Concept | Origin |
 |---|---|---|
-| `0008-compact-layout` | type scale, control height, row padding, compact header and footer, sidebar icon slot (`Page::icon`), `Ui::RowLeft`/`RowControl`/`InfoGrid` | sister `0006` |
-| `0009-page-frames-and-sidebar-footer` | one page per frame, sidebar and footer alignment, keycap shortcuts, outlined panels | sister `0007`, `0008` |
-| `0010-visual-polish` | Sponsor card and button, panel borders, text hierarchy | sister `0009` |
-| `0011-final-polish-and-row-rhythm` | stable scrollbar gutter, drawn row separators, row rhythm, sidebar proportions and adaptive sidebar rows | sister `0010`–`0015` |
-| `0012-translate-remaining-text` | translates input hints, task labels and section titles | this port |
-| `0013-achievement-card-type` | achievement cards use the type scale | this port |
-| `0014-sponsor-before-footer-note` | in a narrow window the footer note gives way to the Sponsor button | this port |
-| `0015-device-pixel-ratio` | `Launcher::SetPixelRatio`: icons, panel borders and separators land on whole device pixels | this port |
+| `0007-compact-layout` | type scale, control height, row padding, compact header and footer, sidebar icon slot (`Page::icon`), `Ui::RowLeft`/`RowControl`/`InfoGrid` | sister `0006` |
+| `0008-page-frames-and-sidebar-footer` | one page per frame, sidebar and footer alignment, keycap shortcuts, outlined panels | sister `0007`, `0008` |
+| `0009-visual-polish` | panel borders, text hierarchy | sister `0009` |
+| `0010-final-polish-and-row-rhythm` | stable scrollbar gutter, drawn row separators, row rhythm, sidebar proportions and adaptive sidebar rows | sister `0010`–`0015` |
+| `0011-translate-remaining-text` | translates input hints, task labels and section titles | this port |
+| `0012-achievement-card-type` | achievement cards use the type scale | this port |
+| `0013-device-pixel-ratio` | `Launcher::SetPixelRatio`: icons, panel borders and separators land on whole device pixels | this port |
 
 Not ported: the sidebar count badge (`Page::badge`), which this launcher does not use.
 
