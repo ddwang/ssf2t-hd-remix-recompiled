@@ -9,6 +9,10 @@
 #include "online/identity.h"
 #include "updater/sha256.h"
 
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
+
 namespace ssf2t {
 namespace {
 
@@ -682,6 +686,15 @@ void AddSystemFacts(PrivateFacts& facts) {
   AddOnce(facts.machine_names, EnvironmentValue("USERDOMAIN"));
   AddOnce(facts.machine_names, EnvironmentValue("HOSTNAME"));
   AddOnce(facts.machine_names, FirstLine("/etc/hostname"));
+#if !defined(_WIN32)
+  // macOS sets neither HOSTNAME for an app nor /etc/hostname, and names the machine "Name.local".
+  char host[256] = {};
+  if (gethostname(host, sizeof host - 1) == 0) {
+    const std::string name = host;
+    AddOnce(facts.machine_names, name);
+    AddOnce(facts.machine_names, name.substr(0, name.find('.')));
+  }
+#endif
   AddOnce(facts.profile_folders, EnvironmentValue("USERPROFILE"));
   AddOnce(facts.profile_folders, EnvironmentValue("HOME"));
   for (const std::string& folder : facts.profile_folders) AddOnce(facts.user_names, LastFolderName(folder));

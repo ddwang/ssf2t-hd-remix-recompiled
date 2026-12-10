@@ -733,6 +733,7 @@ Open preview	Abrir visualização
 Close preview	Fechar visualização
 Send report	Enviar relatório
 Sends the selected log after the privacy filter is applied.	Envia o log selecionado depois da aplicação do filtro de privacidade.
+Sends the selected log after the privacy filter is applied, to the lobby you chose instead of the developer.	Envia o log selecionado depois da aplicação do filtro de privacidade para o lobby escolhido, e não para o desenvolvedor.
 Sending...	Enviando...
 Sending your report...	Enviando seu relatório...
 This takes a few seconds.	Isso leva alguns segundos.
@@ -784,6 +785,7 @@ What was sent	O que foi enviado
 Could not load the report. Try again in a moment.	Não foi possível carregar o relatório. Tente de novo em instantes.
 Remove from this device	Remover deste dispositivo
 Removes it from this list only. The report stays with the developer.	Remove apenas desta lista. O relatório continua com o desenvolvedor.
+Removes it from this list only. The report stays with the lobby you chose.	Remove apenas desta lista. O relatório continua com o lobby escolhido.
 Remove this report from this device?	Remover este relatório deste dispositivo?
 Open	Aberto
 Investigating	Investigando

@@ -11,6 +11,7 @@
 #include "localization/active_language.h"
 #include "localization/ui_text.h"
 #include "online/identity.h"
+#include "online/network_settings.h"
 #include "page_margin.h"
 #include "platform.h"
 #include "trg/platform.h"
@@ -71,6 +72,9 @@ void AccentText(trg::Ui& ui, const char* text) {
 std::string GuestLabel(const std::string& guest) {
   return guest == online::kGuestTu023 ? "Title Update 0.0.2.3" : guest == online::kGuestBase013 ? "Original 0.0.1.3" : guest;
 }
+
+// Reports go to the lobby the Online page selects; only the official one is the developer's.
+bool ToDeveloper(const BugReportContext& context) { return context.service.url == online::kDefaultServiceUrl; }
 
 void HelpLine(const ImVec4& color, const std::string& text, bool wrap = false) {
   ImGui::PushFont(nullptr, trg::layout::kTextHelp);
@@ -546,7 +550,8 @@ void MyReports::DrawActions(trg::Ui& ui, const TrackedReport& report, const BugR
   ImGui::EndDisabled();
   ImGui::SameLine();
   if (ConfirmRemoval(ui)) removed = report.ticket;
-  HelpLine(ui.theme().dim, Tr("Removes it from this list only. The report stays with the developer."));
+  HelpLine(ui.theme().dim, ToDeveloper(context) ? Tr("Removes it from this list only. The report stays with the developer.")
+                                                 : Tr("Removes it from this list only. The report stays with the lobby you chose."));
   if (!toggle_sent) return;
   if (shown) {
     ForgetSentReport();
@@ -780,7 +785,10 @@ void BugReportPage::DrawPreview(trg::Ui& ui, const BugReportContext& context, bo
 
 void BugReportPage::DrawSend(trg::Ui& ui, const BugReportContext& context, bool sending) {
   ImGui::BeginDisabled(sending || ServiceTakesNoReports(context));
-  const bool clicked = ui.ButtonRow("Send report", "Sends the selected log after the privacy filter is applied.",
+  const bool clicked = ui.ButtonRow("Send report",
+                                    ToDeveloper(context) ? "Sends the selected log after the privacy filter is applied."
+                                                         : "Sends the selected log after the privacy filter is applied, to "
+                                                           "the lobby you chose instead of the developer.",
                                     sending ? "Sending..." : "Send report", true);
   ImGui::EndDisabled();
   if (clicked) Send(context);

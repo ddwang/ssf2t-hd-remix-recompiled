@@ -371,7 +371,8 @@ class LauncherDialog final : public rex::ui::ImGuiDialog {
     if (page == report_pages_.end()) {
       const auto profile = online::LobbyProfileDirectory(paths_.user_dir, url);
       page = report_pages_.try_emplace(
-          url, BugReportPage::Places{paths_.logs_dir, ActiveLogFile(), profile, {paths_.game_dir, PortFolder()}}).first;
+          url, BugReportPage::Places{paths_.logs_dir, ActiveLogFile(), profile,
+                                     {paths_.game_dir, PortFolder(), paths_.user_dir}}).first;
       page->second.CheckReports(BugContext());
     }
     bug_report_page_ = &page->second;
