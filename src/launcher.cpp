@@ -208,8 +208,10 @@ class LauncherDialog final : public rex::ui::ImGuiDialog {
     localization::SetActiveLanguage(settings_.Get(kLanguageSetting, kDefaultLanguage));
     launcher_ = std::make_unique<trg::Launcher>(MakeConfig());
 #if !defined(__APPLE__)
-    updater_ = std::make_unique<trg::update::UpdateController>(MakeUpdateConfig(PortFolder()));
-    updater_->StartCheck();
+    if constexpr (kSelfUpdater) {
+      updater_ = std::make_unique<trg::update::UpdateController>(MakeUpdateConfig(PortFolder()));
+      updater_->StartCheck();
+    }
 #endif
     if (WindowFullscreen()) {
       restore_when_windowed_ = true;

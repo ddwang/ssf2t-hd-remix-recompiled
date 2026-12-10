@@ -20,7 +20,6 @@
 - **Native static recompilation**: the game's own code, not an emulator. Windows, plus an experimental Linux AppImage.
 - **TRG launcher** with a game package installer, an optional Title Update installer, an Online page (Settings, Friends and Lobby), display and graphics options, an Achievements page and a Bug Report page.
 - **Base game or Title Update**: both game versions (`0.0.1.3` and `0.0.2.3`) are built into the program with the same features, and the Title Update can be added or removed at any time.
-- **Launcher updates**: the launcher checks GitHub releases once per start and installs a newer release only when you choose UPDATE NOW. Game files, saves, settings and logs are kept.
 - **Display**: Windowed or Borderless Fullscreen (**F11**), window size, monitor and VSync. Per-monitor high-DPI support, and the game window opens where and how large you chose.
 - **Presentation**: Letterbox keeps the picture's proportions, Stretch fills the window. Aspect ratios 16:9, 16:10, 21:9, 32:9, 4:3 and 5:4.
 - **Fight Area**: Original keeps the fight's original framing, Fill 16:9 removes the black bars at the sides of the fight, Character Select, VS and the winner screen.
@@ -153,7 +152,7 @@ The recompiled C++ is generated from your own game files, so the repository does
 3. `.\tools\codegen.ps1` downloads the pinned ReXGlue SDK 0.10.0 and generates the C++ of `generated\base` from `default.xex` (0.0.1.3) and, when `default.xexp` is present, of `generated\tu` from `default.xex` with `default.xexp` (0.0.2.3). Their symbols are prefixed `base013_` and `tu023_` so both link into one program. Without `default.xexp` the build holds the base game alone, which is a complete build. An image that is already current is skipped. `python -I tools\xex_image.py` writes the updated image to `game\analysis\default.image.bin` for the function scanner and the image tests.
 4. `.\tools\build.ps1` builds `build\ssf2t_hd_remix.exe`; it runs `codegen.ps1` first, so a build never needs `default.xexp`. It also checks that ReXGlue's runtime and Xenos GPU plugin in `tools\rexglue` were built from this project's patches (`patches\rexglue-sdk`) and rebuilds them from the v0.10.0 source when they were not.
 5. `.\tools\test.ps1` runs the headless tests for Windows and, inside WSL (Ubuntu 20.04), for Linux; it is the only command needed for parity.
-6. `.\tools\package-release.ps1` (PowerShell 7, and MSYS2 CLANG64 for the update helper) makes the release ZIP in `dist\`. It refuses to package a runtime that does not match the patches and publishes nothing. See [docs/release.md](docs/release.md).
+6. `.\tools\package-release.ps1` (PowerShell 7) makes the release ZIP in `dist\`. It refuses to package a runtime that does not match the patches and publishes nothing. See [docs/release.md](docs/release.md).
 
 ## Credits
 

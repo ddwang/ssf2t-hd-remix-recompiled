@@ -230,7 +230,7 @@ inline constexpr Feature kFeatures[] = {
      "src/updater/update_job.cpp,src/updater/update_paths.cpp,src/updater/update_zip.cpp,src/updater/update_ui.cpp,"
      "src/updater/github_release.cpp,src/updater/json.cpp,src/updater/sha256.cpp,src/updater/version.cpp,"
      "src/updater/third_party/miniz/miniz.c",
-     "src/updater/helper_main.cpp,src/updater/install_transaction.cpp", "", "src/updater/update_platform.cpp:LaunchUpdateHelper",
+     "", "", "src/updater/update_platform.cpp:LaunchUpdateHelper",
      "src/updater/update_platform.cpp:ApplyAppImageUpdate", "tests/update_tests.cpp,tests/linux_appimage_tests.cpp"},
     {"Online service, identity and friends", "", "", "kOnlineEnabledSetting,kOnlineNameSetting,kOnlineLobbySetting,kOnlineUrlSetting", "", "", "", "",
      "src/online/online_service.cpp,src/online/identity.cpp,src/online/lobby_link.cpp,src/online/friend_view.cpp,"
@@ -399,7 +399,6 @@ inline constexpr GateReview kGateReviews[] = {
     {"src/online/random.cpp", "operating system random bytes of each platform"},
     {"src/online/connection_test.cpp", "socket length type of each platform"},
     {"src/session_log.cpp", "log file handoff between runs on each platform"},
-    {"src/updater/install_transaction.cpp", "file replacement primitives of each platform"},
     {"src/updater/update_paths.cpp", "path rules of each platform"},
     {"src/updater/update_platform.h", "process spawning helpers of each platform"},
     {"src/updater/update_zip.cpp", "path handling of each platform"},

@@ -8,8 +8,6 @@
   the Release files built from this branch's ReXGlue patches, stages exactly the files the program needs, checks the
   staging folder with check-release-folder.ps1, then writes dist\SSF2THDRemix-v<version>-windows-x64.zip and its
   .sha256 file. The ZIP is extracted again and checked, so the artifact itself is verified, not only the staging folder.
-  The update helper, trg-updater.exe, is built with MSYS2 CLANG64 by build-updater.ps1; its debug information,
-  trg-updater.debug, goes to dist\SSF2THDRemix-v<version>-windows-x64-symbols\, which is not packaged.
   The ZIP holds one top-level folder named after it, written with PowerShell 7's .NET ZIP support.
   The version is the project VERSION in CMakeLists.txt.
 
@@ -30,7 +28,6 @@ $ErrorActionPreference = 'Stop'
 
 $Root = Split-Path $PSScriptRoot -Parent
 $ReleaseBuild = if ($BaseOnly) { Join-Path $Root 'out\build-release-base' } else { Join-Path $Root 'build-release' }
-$UpdaterBuild = Join-Path $ReleaseBuild 'trg-updater-clang64'
 $Packaging = Join-Path $Root 'packaging'
 $SdkRoot = Join-Path $Root 'tools\rexglue\win-amd64'
 . (Join-Path $PSScriptRoot 'rexruntime-patch.ps1')
@@ -74,7 +71,7 @@ function Expand-ReleaseZip([string]$Zip) {
     return $target
 }
 
-# The updater installs the files at the root or inside one top-level folder.
+# A release ZIP holds its files inside one top-level folder.
 function Get-ZipContentRoot([string]$Folder) {
     $items = @(Get-ChildItem -LiteralPath $Folder -Force)
     if ($items.Count -eq 1 -and $items[0].PSIsContainer) { return $items[0].FullName }
@@ -100,7 +97,6 @@ $flavor = if ($BaseOnly) { '-base' } else { '' }
 $Name = "SSF2THDRemix-v$Version$flavor-windows-x64"
 $Dist = Join-Path $Root 'dist'
 $Stage = Join-Path $Dist $Name
-$Symbols = Join-Path $Dist "$Name-symbols"
 $Zip = Join-Path $Dist "$Name.zip"
 $ShaFile = Join-Path $Dist "$Name.sha256"
 
@@ -117,7 +113,6 @@ if (-not $SkipBuild) {
     $build = @{ Config = 'Release'; BuildDir = $ReleaseBuild; BaseOnly = $BaseOnly; RequireTitleUpdate = -not $BaseOnly }
     if ($Clean) { $build.Clean = $true }
     & (Join-Path $PSScriptRoot 'build.ps1') @build
-    & (Join-Path $PSScriptRoot 'build-updater.ps1') -OutDir $UpdaterBuild
 }
 
 # tools\rexglue must hold the Release runtime and GPU plugin built from this branch's patches, and the build must use them.
@@ -133,19 +128,12 @@ foreach ($leaf in $ProgramFiles) {
     if (-not (Test-Path (Join-Path $ReleaseBuild $leaf))) { throw "Release build output is missing $leaf (run without -SkipBuild)" }
 }
 if ((Get-Item (Join-Path $ReleaseBuild 'ssf2t_hd_remix.exe')).Length -lt 1MB) { throw 'ssf2t_hd_remix.exe is implausibly small' }
-$Updater = Join-Path $UpdaterBuild 'trg-updater.exe'
-$UpdaterDebug = Join-Path $UpdaterBuild 'trg-updater.debug'
-foreach ($file in $Updater, $UpdaterDebug) {
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing $file (run without -SkipBuild)" }
-}
 
 New-Item -ItemType Directory -Force $Dist | Out-Null
-foreach ($old in $Stage, $Symbols) { if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Recurse -Force } }
-New-Item -ItemType Directory $Stage, (Join-Path $Stage 'licenses'), $Symbols | Out-Null
-Copy-Item -LiteralPath $UpdaterDebug $Symbols
+if (Test-Path -LiteralPath $Stage) { Remove-Item -LiteralPath $Stage -Recurse -Force }
+New-Item -ItemType Directory $Stage, (Join-Path $Stage 'licenses') | Out-Null
 
 foreach ($leaf in $ProgramFiles) { Copy-Item (Join-Path $ReleaseBuild $leaf) $Stage }
-Copy-Item -LiteralPath $Updater $Stage
 $AssetDir = Join-Path $Stage 'assets\launcher'
 New-Item -ItemType Directory -Force $AssetDir | Out-Null
 foreach ($asset in $AssetFiles) {
@@ -183,17 +171,6 @@ foreach ($debugDll in 'ucrtbased.dll', 'vcruntime140d.dll', 'msvcp140d.dll', 're
     if ($exeText.IndexOf($debugDll, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $identity += "ssf2t_hd_remix.exe refers to $debugDll" }
 }
 if ($identity.Count) { Write-Problems $identity; throw 'The executable does not carry the release identity' }
-
-# The update helper runs alone from a temporary folder, so it must not need any runtime library from the installation.
-$helperText = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes((Join-Path $Stage 'trg-updater.exe')))
-$helper = @()
-foreach ($dependency in 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140.dll', 'ucrtbase.dll', 'libc++.dll', 'rexruntime.dll', 'ssf2t_hd_remix.exe') {
-    if ($helperText.IndexOf($dependency, [StringComparison]::OrdinalIgnoreCase) -ge 0) { $helper += "trg-updater.exe refers to $dependency" }
-}
-if ($helper.Count) { Write-Problems $helper; throw 'trg-updater.exe is not self-contained' }
-if ($helperText.IndexOf('.debug_', [StringComparison]::Ordinal) -ge 0 -or $helperText.IndexOf('trg-updater.debug', [StringComparison]::Ordinal) -lt 0) {
-    throw 'trg-updater.exe is not the build-updater.ps1 build without debug information (run without -SkipBuild)'
-}
 
 if (-not (Invoke-FolderCheck $Stage)) { throw 'The staging folder holds files that must not be released' }
 
@@ -234,7 +211,6 @@ Write-Host '===================================================='
 Write-Host "  ZIP:       $Zip ($([math]::Round((Get-Item $Zip).Length / 1MB, 1)) MB)"
 Write-Host "  SHA-256:   $hash"
 Write-Host "  Hash file: $ShaFile"
-Write-Host "  Symbols:   $Symbols (not in the package)"
 Write-Host "  Runtime:   ReXGlue $($stamp.Values['sdk_version']) ($($stamp.Values['sdk_commit'].Substring(0, 12))), patch fingerprint $($stamp.Values['inputs_sha256'].Substring(0, 16))"
 Write-Host "  Contents (inside $Name/):"
 foreach ($entry in $entries) { Write-Host "    $entry" }

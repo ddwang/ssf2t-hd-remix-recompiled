@@ -34,9 +34,6 @@ jobs:
           try { Invoke-WebRequest $env:BASE_XEX_URL -OutFile game/extracted/default.xex -MaximumRetryCount 2 }
           catch { throw 'The private base game download failed.' }
 
-      - name: Install the updater toolchain
-        run: C:\msys64\usr\bin\bash.exe -lc "pacman -Sy --needed --noconfirm mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-llvm mingw-w64-clang-x86_64-lld"
-
       # The patched runtime's own fingerprint (ReXGlue baseline, compiler, build settings, patches), so a runner
       # image with a new Visual Studio gets a new cache entry instead of rebuilding over a stale one every run.
       - name: Fingerprint the patched runtime inputs

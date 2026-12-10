@@ -265,7 +265,7 @@ CmakeSources ParseCmake() {
                 t.starts_with("endmacro(") || t.starts_with("endwhile(")) && !stack.empty()) stack.pop_back();
       const bool starts = (t.starts_with("set(SSF2T_") && Has(t, "SOURCES")) ||
                           (t.starts_with("list(APPEND SSF2T_") && Has(t, "SOURCES")) ||
-                          t.starts_with("add_executable(ssf2t_hd_remix") || t.starts_with("add_executable(trg-updater");
+                          t.starts_with("add_executable(ssf2t_hd_remix");
       if (starts) {
         collecting = true;
         depth = 0;
@@ -276,7 +276,6 @@ CmakeSources ParseCmake() {
             break;
           }
         }
-        if (t.starts_with("add_executable(trg-updater")) region = 'W';
       }
     }
     if (collecting) {

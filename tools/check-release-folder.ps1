@@ -18,7 +18,7 @@ $Root = Split-Path $PSScriptRoot -Parent
 if (-not $PackageTable) { $PackageTable = Join-Path $Root 'src\character\character_packages.h' }
 $CharacterPackages = if (-not $BaseOnly) { Get-CharacterPackages $PackageTable }
 $CharacterFolder = 'assets\characters'
-$RequiredFiles = @('ssf2t_hd_remix.exe', 'trg-updater.exe', 'rexruntime.dll', 'rexgpu-xenos.dll', 'ssf2t_hd_remix.toml', 'README.txt', 'LICENSE')
+$RequiredFiles = @('ssf2t_hd_remix.exe', 'rexruntime.dll', 'rexgpu-xenos.dll', 'ssf2t_hd_remix.toml', 'README.txt', 'LICENSE')
 $LicenseFiles = @('ReXGlue-LICENSE.txt', 'THIRD-PARTY-LICENSES.txt')
 $AssetFiles = @('assets\launcher\header-art.png')
 # Names that mean game data, a package, saves, settings, caches or logs.
