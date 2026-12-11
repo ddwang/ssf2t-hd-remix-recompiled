@@ -24,6 +24,7 @@ std::string Trim(std::string text) {
 }  // namespace
 
 std::vector<std::pair<std::string, uint16_t>> StunServers(const std::string& list) {
+  if (list.find_first_not_of(" \t,") == std::string::npos) return StunServers(kDefaultStunServers);
   std::vector<std::pair<std::string, uint16_t>> out;
   std::string choice = Trim(list);
   for (char& c : choice) c = char(std::tolower(static_cast<unsigned char>(c)));
@@ -46,7 +47,7 @@ std::vector<std::pair<std::string, uint16_t>> StunServers(const std::string& lis
     if (comma == std::string::npos) break;
     start = comma + 1;
   }
-  return out.empty() ? StunServers(kDefaultStunServers) : out;
+  return out;
 }
 
 }  // namespace ssf2t::online::net

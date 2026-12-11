@@ -12,8 +12,8 @@
 
 namespace ssf2t::online::net {
 
-// "host:port" entries of a comma list; the port defaults to 3478. "off" means no STUN, and a list without
-// entries means the default servers.
+// "host:port" entries of a comma list; the port defaults to 3478. "off" means no STUN, and a blank list means
+// the default servers.
 std::vector<std::pair<std::string, uint16_t>> StunServers(const std::string& list);
 
 }  // namespace ssf2t::online::net

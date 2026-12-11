@@ -437,6 +437,7 @@ void TestStunServerList() {
   const auto defaults = net::StunServers(net::kDefaultStunServers);
   CHECK(defaults.size() == 2);
   for (const char* blank : {"", " \t", " , "}) CHECK(net::StunServers(blank) == defaults);
+  CHECK(net::StunServers(":3478").empty());  // a mistyped entry does not select the default servers
   CHECK(net::StunServers("c.example:19302")[0].second == 19302);
 }
 
