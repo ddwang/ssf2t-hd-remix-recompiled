@@ -2,8 +2,12 @@
 // Run: ssf2t_move_overlay_tests
 
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
+
+#include "updater/third_party/miniz/miniz.h"
 
 #include "game_font.h"
 #include "language_setting.h"
@@ -82,7 +86,56 @@ std::vector<uint8_t> TwoTexelTexture(const std::string& name) {
 
 }  // namespace
 
+// A 30GF archive: `count` index entries, the first one `key` at the data, which is `data` padded to `stored` bytes.
+std::filesystem::path WriteArchive(const char* name, uint32_t count, uint32_t key, uint32_t stored, uint32_t length,
+                                   std::vector<uint8_t> data) {
+  std::vector<uint8_t> bytes(0x800 + size_t(count) * 16, 0);
+  const auto put = [&](size_t at, uint32_t v) {
+    for (int i = 0; i < 4; ++i) bytes[at + i] = uint8_t(v >> (8 * i));
+  };
+  bytes[0] = '3', bytes[1] = '0', bytes[2] = 'G', bytes[3] = 'F';
+  put(4, count);
+  put(0x800, key), put(0x804, uint32_t(bytes.size())), put(0x808, stored), put(0x80C, length);
+  data.resize(stored);
+  bytes.insert(bytes.end(), data.begin(), data.end());
+  const auto path = std::filesystem::temp_directory_path() / name;
+  std::ofstream(path, std::ios::binary).write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
+  return path;
+}
+
+std::vector<uint8_t> Packed(const std::vector<uint8_t>& plain) {
+  std::vector<uint8_t> packed(mz_compressBound(mz_ulong(plain.size())));
+  mz_ulong size = mz_ulong(packed.size());
+  CHECK(mz_compress(packed.data(), &size, plain.data(), mz_ulong(plain.size())) == MZ_OK);
+  packed.resize(size);
+  return packed;
+}
+
+// Entries are read back, and a damaged index cannot ask for more than any real entry needs: each archive past a bound
+// below is otherwise well formed, so only the bound rejects it.
+void TestArchiveReader() {
+  const std::vector<uint8_t> plain(300, 'x');
+  const std::vector<uint8_t> packed = Packed(plain);
+  const uint32_t stored = uint32_t(packed.size());
+  const uint32_t length = uint32_t(plain.size());
+  constexpr uint32_t kOverBound = (16u << 20) + 1;
+  const auto good = WriteArchive("ssf2t_overlay_good.fpg", 1, 7, stored, length, packed);
+  CHECK(ReadArchiveEntry(good, 7) == plain);
+  CHECK(ReadArchiveEntry(good, 8).empty());
+  const auto many = WriteArchive("ssf2t_overlay_many.fpg", (1u << 16) + 1, 7, stored, length, packed);
+  CHECK(ReadArchiveEntry(many, 7).empty());
+  const auto padded = WriteArchive("ssf2t_overlay_padded.fpg", 1, 7, kOverBound, length, packed);
+  CHECK(ReadArchiveEntry(padded, 7).empty());
+  const std::vector<uint8_t> big(kOverBound, 0);
+  const std::vector<uint8_t> big_packed = Packed(big);
+  const auto large = WriteArchive("ssf2t_overlay_large.fpg", 1, 7, uint32_t(big_packed.size()), kOverBound, big_packed);
+  CHECK(ReadArchiveEntry(large, 7).empty());
+  for (const auto& path : {good, many, padded, large}) std::filesystem::remove(path);
+}
+
 int main() {
+  TestArchiveReader();
+
   // The game font reader.
   const auto font = ParseGameFont(TwoGlyphFont());
   CHECK(font && font->glyphs.size() == 2);
@@ -182,6 +235,12 @@ int main() {
   CHECK(MoveLabel(host) == "Shun Goku Satsu");
   host.host_move = character::HostMoveKind::kInazuma;
   CHECK(MoveLabel(host) == "Inazuma Kick");
+  // A host move the host has not cleared yet is not shown once the carrier leaves its special.
+  host.state = kStateCrouch;
+  CHECK(MoveLabel(host) == "Crouching");
+  host.state = kStateHit;
+  host.step = kHitStunStep;
+  CHECK(MoveLabel(host) == "Hit");
   CHECK(SpecialName(-1, 0).empty());
   CHECK(SpecialName(online::kCharacterCount, 0).empty());
 

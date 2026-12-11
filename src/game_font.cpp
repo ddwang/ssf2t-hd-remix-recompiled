@@ -20,6 +20,9 @@ constexpr char kArchiveMagic[] = "30GF";
 constexpr size_t kArchiveCountOffset = 4;
 constexpr size_t kArchiveIndexOffset = 0x800;
 constexpr size_t kArchiveEntryBytes = 16;
+// Bounds for a damaged archive: the real flog_x360.fpg has 6066 entries, the largest 4 MiB unpacked.
+constexpr uint32_t kArchiveMaxEntries = 1 << 16;
+constexpr uint32_t kArchiveMaxEntryBytes = 16 << 20;
 
 uint16_t Le16(const uint8_t* p) { return uint16_t(p[0] | p[1] << 8); }
 uint32_t Le32(const uint8_t* p) { return uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16 | uint32_t(p[3]) << 24; }
@@ -79,6 +82,7 @@ std::vector<uint8_t> ReadArchiveEntry(const std::filesystem::path& archive, uint
     return {};
   }
   const uint32_t count = Le32(header + kArchiveCountOffset);
+  if (count > kArchiveMaxEntries) return {};
   std::vector<uint8_t> index(size_t(count) * kArchiveEntryBytes);
   if (!in.read(reinterpret_cast<char*>(index.data()), std::streamsize(index.size()))) return {};
   for (uint32_t i = 0; i < count; ++i) {
@@ -87,6 +91,7 @@ std::vector<uint8_t> ReadArchiveEntry(const std::filesystem::path& archive, uint
     if (Le32(e) != key) continue;
     const uint32_t stored = Le32(e + 8);
     const uint32_t length = Le32(e + 12);
+    if (stored > kArchiveMaxEntryBytes || length > kArchiveMaxEntryBytes) return {};
     std::vector<uint8_t> raw(stored);
     in.seekg(std::streamoff(Le32(e + 4)));
     if (!in.read(reinterpret_cast<char*>(raw.data()), std::streamsize(raw.size()))) return {};

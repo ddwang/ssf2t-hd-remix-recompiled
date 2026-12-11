@@ -32,6 +32,7 @@
 #include "localization/game_text_guest.h"
 #include "localization/ui_text.h"
 #include "menu_text.h"
+#include "online/websocket.h"
 #include "updater/third_party/miniz/miniz.h"
 
 #ifndef SSF2T_SOURCE_DIR
@@ -509,6 +510,13 @@ void TestUiTableShape() {
   for (const auto& row : table.rows) {
     Check(std::string_view(ssf2t::Tr(row.english.c_str())) == row.text, "Tr('" + row.english + "') returns the pt-BR text");
   }
+  // The Online page shows the lobby address error through Tr(error), which the literal scan below cannot see.
+  for (const char* input : {"lobby.example.test", "wss://", "wss://host:99999/", "wss://bad_host/", "wss://a b/"}) {
+    std::string error;
+    ssf2t::online::LobbyUrlFromInput(input, error);
+    Check(!error.empty() && std::string_view(ssf2t::Tr(error.c_str())) != error,
+          std::string("the lobby address error for '") + input + "' has a pt-BR text: " + error);
+  }
   ssf2t::localization::SetActiveLanguage("en-US");
 }
 
@@ -590,7 +598,7 @@ const WidgetText kWidgetTexts[] = {
     {"Choice", {0, 1}},    {"Combo", {0, 1}},      {"InputText", {0, 1, 3}},  {"Info", {0, 1}},
     {"ButtonRow", {0, 1, 2}}, {"ConfirmRow", {0, 1, 2, 3, 4, 5}}, {"FolderRow", {0, 1, 2}}, {"Heading", {0}},
     {"Paragraph", {0}},    {"Help", {0}},          {"Section", {0}},          {"StatusCard", {1, 2}},
-    {"SetStatus", {0}},    {"AccentButton", {0}},  {"SponsorCard", {0, 1}},
+    {"SetStatus", {0}},    {"AccentButton", {0}},
 };
 
 // The arguments of the call whose '(' is just before `at`; `at` ends on the closing ')'.
@@ -647,7 +655,30 @@ std::map<std::string, std::string> ConstantTexts() {
   return constants;
 }
 
-std::optional<std::string> ArgumentText(const std::string& argument, const std::map<std::string, std::string>& constants) {
+// Where the top-level `?` of an expression is, and the `:` that belongs to it.
+std::optional<std::pair<size_t, size_t>> FindTernary(const std::string& text) {
+  size_t question = std::string::npos;
+  int depth = 0, nested = 0;
+  for (size_t at = 0; at < text.size(); ++at) {
+    const char c = text[at];
+    if (c == '"' || c == '\'') {
+      for (++at; at < text.size() && text[at] != c; ++at) at += text[at] == '\\';
+    } else if (c == '(' || c == '[' || c == '{') {
+      ++depth;
+    } else if (c == ')' || c == ']' || c == '}') {
+      --depth;
+    } else if (depth == 0 && c == '?') {
+      if (question == std::string::npos) question = at;
+      else ++nested;
+    } else if (depth == 0 && c == ':') {
+      if (text.compare(at, 2, "::") == 0) ++at;
+      else if (question != std::string::npos && nested-- == 0) return std::pair(question, at);
+    }
+  }
+  return std::nullopt;
+}
+
+std::optional<std::string> SingleText(const std::string& argument, const std::map<std::string, std::string>& constants) {
   size_t start = argument.find_first_not_of(" \t\r\n");
   if (start == std::string::npos) return std::nullopt;
   const std::string trimmed = argument.substr(start, argument.find_last_not_of(" \t\r\n") + 1 - start);
@@ -663,6 +694,30 @@ std::optional<std::string> ArgumentText(const std::string& argument, const std::
     if (found != constants.end()) return found->second;
   }
   return std::nullopt;
+}
+
+// Every text an argument can show: the one it names, or that of each branch of a ?: expression.
+std::vector<std::string> ArgumentTexts(const std::string& argument, const std::map<std::string, std::string>& constants) {
+  if (const auto ternary = FindTernary(argument)) {
+    std::vector<std::string> texts = ArgumentTexts(argument.substr(ternary->first + 1, ternary->second - ternary->first - 1), constants);
+    for (std::string& text : ArgumentTexts(argument.substr(ternary->second + 1), constants)) texts.push_back(std::move(text));
+    return texts;
+  }
+  if (auto text = SingleText(argument, constants)) return {std::move(*text)};
+  return {};
+}
+
+void TestArgumentTexts() {
+  const std::map<std::string, std::string> constants = {{"kName", "name"}};
+  const auto joined = [&](const char* argument) {
+    std::string out;
+    for (const std::string& text : ArgumentTexts(argument, constants)) out += text + "|";
+    return out;
+  };
+  Check(joined("\"a\"") == "a|" && joined("value") == "" && joined("ns::kName") == "name|", "an argument shows one text");
+  Check(joined("on ? \"a\" : \"b\"") == "a|b|", "an argument shows both texts of ?:");
+  Check(joined("x(1 ? 2 : 3) ? \"a ? b : c\" : ns::kName") == "a ? b : c|name|", "a ?: in text or in a call does not count");
+  Check(joined("p ? q ? \"a\" : \"b\" : r ? \"c\" : \"d\"") == "a|b|c|d|", "nested ?: shows every text");
 }
 
 void TestWidgetTextHasRows() {
@@ -686,7 +741,7 @@ void TestWidgetTextHasRows() {
       std::vector<std::string> shown;
       for (const size_t index : known->text_arguments) {
         if (index >= arguments.size()) continue;
-        if (const auto text = ArgumentText(arguments[index], constants)) shown.push_back(*text);
+        for (std::string& text : ArgumentTexts(arguments[index], constants)) shown.push_back(std::move(text));
       }
       if ((function == "Choice" || function == "Combo") && arguments.size() > 4) {
         const std::string& options = arguments[4];
@@ -731,11 +786,11 @@ void TestBugReportPageName() {
   Check(std::string_view(ssf2t::Tr("Bug Report")) == "Relatar bug", "the Bug Report page is Relatar bug in pt-BR");
   for (const char* english : {"Size", "Last written", "View selected log", "Selected log", "My reports", "Refresh",
                               "View details", "Hide details", "What was sent", "Hide report", "Remove from this device",
-                              "Remove this report from this device?", "Message from developer", "New reply",
-                              "A report has a new reply", "The developer replied to one of your reports."}) {
+                              "Remove this report from this device?", "Reply to your report", "New reply",
+                              "A report has a new reply", "Read the reply in My reports."}) {
     Check(std::string_view(ssf2t::Tr(english)) != english, std::string("'") + english + "' is translated");
   }
-  Check(std::string_view(ssf2t::Tr("Message from developer")) == "Mensagem do desenvolvedor", "developer message label in pt-BR");
+  Check(std::string_view(ssf2t::Tr("Reply to your report")) == "Resposta ao seu relat\xC3\xB3rio", "reply label in pt-BR");
   Check(std::string_view(ssf2t::Tr("New reply")) == "Nova resposta", "new reply badge in pt-BR");
   ssf2t::localization::SetActiveLanguage("en-US");
   for (const auto& row : ssf2t::localization::PortugueseBrazilUiText().rows) {
@@ -1531,7 +1586,8 @@ int main(int argc, char** argv) {
     TestGameTableShape();
     TestUiTableShape();
     TestTrCallsHaveRows();
-    TestWidgetTextHasRows();
+    TestArgumentTexts();
+  TestWidgetTextHasRows();
     TestSidebarNamesFit();
     TestBugReportPageName();
     TestFooterHintsKeepTheirShape();

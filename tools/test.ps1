@@ -19,8 +19,7 @@
 
   The C++ suites are built into the configured build folder against the patched runtime in tools\rexglue, so run
   tools\build.ps1 once first. The online integration suite talks to a local lobby on 127.0.0.1 that this script starts
-  and stops. The updater suites run the real install transaction and trg-updater.exe against a marker program (the
-  release CLANG64 helper is built here when it is missing or stale); nothing starts the game or the launcher.
+  and stops. Nothing starts the game or the launcher.
 
 .EXAMPLE
   .\tools\test.ps1
@@ -130,6 +129,7 @@ if ($python) {
     Skip-Check 'codegen scanner verify (TU023 image)' @('TU023') 'python not found'
 }
 Invoke-Check 'guest symbol prefix (base013_/tu023_)' @('Base013', 'TU023', 'Hooks and patches') { & (Join-Path $PSScriptRoot 'test-guest-code.ps1') }
+Invoke-Check 'executable manifest check cases' @('Packaging structure', 'Windows platform paths') { & (Join-Path $PSScriptRoot 'test-exe-manifest.ps1') }
 Invoke-Check 'release folder check cases' @('Packaging structure', 'Windows platform paths') { & (Join-Path $PSScriptRoot 'test-release-check.ps1') }
 Invoke-Check 'character packages (list, staging, consumers, release scripts, documents)' @('Packaging structure') { & (Join-Path $PSScriptRoot 'test-character-packages.ps1') }
 Invoke-Check 'online instance script' @('Online protocol') { & (Join-Path $PSScriptRoot 'test-online-instance.ps1') }
@@ -372,27 +372,6 @@ if ($buildProblem) {
     }
     $clipboard = Join-Path $BuildDir 'ssf2t_clipboard_tests.exe'
     Invoke-Check 'clipboard (Win32)' @('Windows platform paths', 'Online protocol') { & $clipboard }.GetNewClosure()
-    $helper = Join-Path $BuildDir 'ssf2t_update_helper_tests.exe'
-    Invoke-Check 'updater helper' @('Updates', 'Windows platform paths', 'Saves / user data') { & $helper }.GetNewClosure()
-    $releaseUpdaterDir = Join-Path $BuildDir 'trg-updater-clang64'
-    $releaseUpdater = Join-Path $releaseUpdaterDir 'trg-updater.exe'
-    $updaterSources = @(Get-ChildItem -LiteralPath (Join-Path $Root 'src\updater') -File | Where-Object Extension -in '.cpp', '.h') +
-        @(Get-Item -LiteralPath (Join-Path $Root 'CMakeLists.txt'), (Join-Path $PSScriptRoot 'build-updater.ps1'))
-    $newestSource = ($updaterSources | Measure-Object LastWriteTimeUtc -Maximum).Maximum
-    $releaseUpdaterStale = -not (Test-Path -LiteralPath $releaseUpdater) -or (Get-Item -LiteralPath $releaseUpdater).LastWriteTimeUtc -lt $newestSource
-    Invoke-Check 'release update helper build (MSYS2 CLANG64, rebuilt when missing or stale)' @('Updates', 'Packaging structure') {
-        if ($releaseUpdaterStale) {
-            & (Join-Path $PSScriptRoot 'build-updater.ps1') -OutDir $releaseUpdaterDir
-        } else {
-            Write-Host 'current'
-            $global:LASTEXITCODE = 0
-        }
-    }.GetNewClosure()
-    if (Test-Path -LiteralPath $releaseUpdater) {
-        Invoke-Check 'updater helper (release CLANG64 build)' @('Updates', 'Packaging structure') { & $helper $releaseUpdater }.GetNewClosure()
-    } else {
-        Skip-Check 'updater helper (release CLANG64 build)' @('Updates') 'the CLANG64 helper was not built'
-    }
 
     $integration = Join-Path $BuildDir 'ssf2t_online_integration_tests.exe'
     $what = 'online integration (C++ client against the local lobby)'
@@ -578,7 +557,7 @@ if ($SkipLinux) {
 
 $RequiredWindows = @(
     'codegen scanner self-test', 'codegen scanner verify (TU023 image)', 'guest symbol prefix (base013_/tu023_)',
-    'release folder check cases', 'online instance script', 'online service (Worker, Node)', 'fight telemetry (Worker, Node)',
+    'executable manifest check cases', 'release folder check cases', 'online instance script', 'online service (Worker, Node)', 'fight telemetry (Worker, Node)',
     'recent matches (Worker, Node)', 'dashboard (page and admin API, Node)', 'abuse protection (Worker, Node)',
     'character and matchup analytics (Worker, Node)', 'fight telemetry mutations (Worker and dashboard)',
     'fight telemetry mutations (client, C++ compiler)'
@@ -587,8 +566,7 @@ $RequiredWindows = @(
 )
 if (-not $buildProblem) {
     $RequiredWindows += @(
-        'clipboard (Win32)', 'updater helper', 'release update helper build (MSYS2 CLANG64, rebuilt when missing or stale)',
-        'updater helper (release CLANG64 build)', 'online integration (C++ client against the local lobby)'
+        'clipboard (Win32)', 'online integration (C++ client against the local lobby)'
     )
 }
 $executedWindows = @($Results | Where-Object Platform -eq 'Windows' | ForEach-Object { $_.What })

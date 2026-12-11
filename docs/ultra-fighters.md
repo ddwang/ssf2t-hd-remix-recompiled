@@ -271,7 +271,6 @@ An optional package that is present but different from the table is reported the
 - **Windows release.** `tools/package-release.ps1` checks the inputs before it builds, then copies the listed packages to `assets\characters\` in the staging folder. `tools/check-release-folder.ps1` refuses a missing, stale or unknown package there, on the staging folder and on the extracted ZIP.
 - **Linux AppImage.** `tools/package-linux.sh` makes the same input check, and `stage_appdir` copies the listed packages to `usr/bin/assets/characters`. The expected-contents list comes from the table, and each file is verified in the AppDir and in the extracted AppImage.
 - **Reinstall Game.** It replaces the game folder and keeps only a supported `default.xexp`. The packages are outside that folder, so it does not touch them. The same holds for installing or removing the Title Update.
-- **Launcher updates.** The packages are ordinary release files: a Windows update installs them with the rest of the release, and an AppImage update replaces the whole image.
 
 ## Online behavior
 

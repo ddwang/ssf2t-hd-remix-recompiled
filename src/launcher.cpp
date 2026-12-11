@@ -208,8 +208,10 @@ class LauncherDialog final : public rex::ui::ImGuiDialog {
     localization::SetActiveLanguage(settings_.Get(kLanguageSetting, kDefaultLanguage));
     launcher_ = std::make_unique<trg::Launcher>(MakeConfig());
 #if !defined(__APPLE__)
-    updater_ = std::make_unique<trg::update::UpdateController>(MakeUpdateConfig(PortFolder()));
-    updater_->StartCheck();
+    if constexpr (kSelfUpdater) {
+      updater_ = std::make_unique<trg::update::UpdateController>(MakeUpdateConfig(PortFolder()));
+      updater_->StartCheck();
+    }
 #endif
     if (WindowFullscreen()) {
       restore_when_windowed_ = true;
@@ -371,7 +373,8 @@ class LauncherDialog final : public rex::ui::ImGuiDialog {
     if (page == report_pages_.end()) {
       const auto profile = online::LobbyProfileDirectory(paths_.user_dir, url);
       page = report_pages_.try_emplace(
-          url, BugReportPage::Places{paths_.logs_dir, ActiveLogFile(), profile, {paths_.game_dir, PortFolder()}}).first;
+          url, BugReportPage::Places{paths_.logs_dir, ActiveLogFile(), profile,
+                                     {paths_.game_dir, PortFolder(), paths_.user_dir}}).first;
       page->second.CheckReports(BugContext());
     }
     bug_report_page_ = &page->second;

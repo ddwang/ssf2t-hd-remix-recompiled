@@ -1,5 +1,5 @@
 diff --git a/include/trg/launcher.h b/include/trg/launcher.h
-index e18e093..4773d5d 100644
+index 5f0eb3e..7974749 100644
 --- a/include/trg/launcher.h
 +++ b/include/trg/launcher.h
 @@ -21,11 +21,13 @@
@@ -88,7 +88,7 @@ index e18e093..4773d5d 100644
  };
  
  struct Option {
-@@ -229,6 +284,8 @@ class Ui {
+@@ -220,6 +275,8 @@ class Ui {
  
    // -- other rows
    void Info(const char* label, const char* text);
@@ -97,7 +97,7 @@ index e18e093..4773d5d 100644
    bool ButtonRow(const char* label, const char* help, const char* button, bool accent = false);
    // A button that asks first; true when confirmed.
    bool ConfirmRow(const char* label, const char* help, const char* button, const char* question,
-@@ -245,6 +302,10 @@ class Ui {
+@@ -236,6 +293,10 @@ class Ui {
    // -- building blocks
    // Starts a row; draw the control after it (it gets the right-hand column).
    void Row(const char* label, const char* help = nullptr);
@@ -108,7 +108,7 @@ index e18e093..4773d5d 100644
    void EndRows();
    int Segmented(const char* id, const std::vector<std::string>& labels, int selected);
    bool AccentButton(const char* label, ImVec2 size = ImVec2(-FLT_MIN, 0));
-@@ -276,6 +337,8 @@ class Ui {
+@@ -265,6 +326,8 @@ class Ui {
    friend class Launcher;
    void BeginPage();
    void EndPage();
@@ -117,7 +117,7 @@ index e18e093..4773d5d 100644
    void LeaveRows() {
      if (in_rows_) EndRows();
    }
-@@ -284,6 +347,7 @@ class Ui {
+@@ -273,6 +336,7 @@ class Ui {
    float scale_ = 1.0f;
    bool in_rows_ = false;
    int rows_id_ = 0;
@@ -126,7 +126,7 @@ index e18e093..4773d5d 100644
    int capture_frame_ = 0;
  };
 diff --git a/src/launcher.cpp b/src/launcher.cpp
-index 200758e..b18a14e 100644
+index 2234fb1..8ff2985 100644
 --- a/src/launcher.cpp
 +++ b/src/launcher.cpp
 @@ -28,7 +28,7 @@ ImVec4 Mix(const ImVec4& a, const ImVec4& b, float t) {
@@ -152,7 +152,7 @@ index 200758e..b18a14e 100644
    st.GrabMinSize = 14 * s;
    st.SelectableTextAlign = ImVec2(0, 0.5f);
    ImVec4* c = st.Colors;
-@@ -288,35 +288,64 @@ void Ui::BeginPage() {
+@@ -246,35 +246,64 @@ void Ui::BeginPage() {
  
  void Ui::EndPage() { LeaveRows(); }
  
@@ -224,7 +224,7 @@ index 200758e..b18a14e 100644
    ImGui::SetNextItemWidth(-FLT_MIN);
  }
  
-@@ -331,14 +360,24 @@ int Ui::Segmented(const char* id, const std::vector<std::string>& labels, int se
+@@ -289,14 +318,24 @@ int Ui::Segmented(const char* id, const std::vector<std::string>& labels, int se
    ImGui::PushID(id);
    const float avail = ImGui::GetContentRegionAvail().x;
    const float gap = 6 * scale_;
@@ -251,7 +251,7 @@ index 200758e..b18a14e 100644
      ImGui::PopID();
      if (sel) ImGui::PopStyleColor(4);
    }
-@@ -450,7 +489,8 @@ bool Ui::InputText(const char* label, const char* help, const char* key, const c
+@@ -408,7 +447,8 @@ bool Ui::InputText(const char* label, const char* help, const char* key, const c
  }
  
  void Ui::Info(const char* label, const char* text) {
@@ -261,7 +261,7 @@ index 200758e..b18a14e 100644
    ImGui::PushStyleColor(ImGuiCol_Text, theme().dim);
    ImGui::PushTextWrapPos(0.0f);
    ImGui::TextUnformatted(T(text));
-@@ -458,6 +498,26 @@ void Ui::Info(const char* label, const char* text) {
+@@ -416,6 +456,26 @@ void Ui::Info(const char* label, const char* text) {
    ImGui::PopStyleColor();
  }
  
@@ -288,7 +288,7 @@ index 200758e..b18a14e 100644
  bool Ui::ButtonRow(const char* label, const char* help, const char* button, bool accent) {
    Row(label, help);
    ImGui::PushID(label);
-@@ -548,34 +608,44 @@ void Ui::StatusCard(Status status, const char* title, const char* detail, float
+@@ -506,34 +566,44 @@ void Ui::StatusCard(Status status, const char* title, const char* detail, float
    LeaveRows();
    const Theme& t = theme();
    const ImVec2 p = ImGui::GetCursorScreenPos();
@@ -342,7 +342,7 @@ index 200758e..b18a14e 100644
    ImGui::Dummy(ImVec2(0, 0));
  }
  
-@@ -587,7 +657,7 @@ bool Ui::TaskProgress(Task& task) {
+@@ -545,7 +615,7 @@ bool Ui::TaskProgress(Task& task) {
      std::snprintf(label, sizeof label, "%s %.0f%%", task.label().c_str(), double(f) * 100.0);
    else
      std::snprintf(label, sizeof label, "%s", task.label().c_str());
@@ -351,7 +351,7 @@ index 200758e..b18a14e 100644
    ImGui::ProgressBar(f >= 0.0f ? f : -1.0f * float(ImGui::GetTime()),
                       ImVec2(ImGui::GetContentRegionAvail().x - cancel_w - ImGui::GetStyle().ItemSpacing.x, 0), label);
    ImGui::SameLine();
-@@ -599,8 +669,8 @@ bool Ui::TaskProgress(Task& task) {
+@@ -557,8 +627,8 @@ bool Ui::TaskProgress(Task& task) {
  
  void Ui::Heading(const char* text) {
    LeaveRows();
@@ -362,7 +362,7 @@ index 200758e..b18a14e 100644
    ImGui::TextUnformatted(T(text));
    ImGui::PopFont();
  }
-@@ -616,7 +686,7 @@ void Ui::Paragraph(const char* text) {
+@@ -574,7 +644,7 @@ void Ui::Paragraph(const char* text) {
  
  void Ui::Help(const char* text) {
    ImGui::PushStyleColor(ImGuiCol_Text, theme().dim);
@@ -371,7 +371,7 @@ index 200758e..b18a14e 100644
    ImGui::PushTextWrapPos(0.0f);
    ImGui::TextUnformatted(T(text));
    ImGui::PopTextWrapPos();
-@@ -626,7 +696,7 @@ void Ui::Help(const char* text) {
+@@ -584,7 +654,7 @@ void Ui::Help(const char* text) {
  
  void Ui::Link(const char* text, const std::string& url) {
    ImGui::PushStyleColor(ImGuiCol_Text, theme().dim);
@@ -380,34 +380,7 @@ index 200758e..b18a14e 100644
    LinkText(ImGui::GetWindowDrawList(), text, ImGui::GetCursorScreenPos(), ImGui::GetFont(), ImGui::GetFontSize(),
             ImGui::GetColorU32(ImGuiCol_Text), text, url);
    ImGui::PopFont();
-@@ -643,14 +713,14 @@ void Ui::SponsorCard(const char* message, const char* note) {
-   const float s = scale_;
-   const ImVec2 p = ImGui::GetCursorScreenPos();
-   const float w = ImGui::GetContentRegionAvail().x;
--  const float pad = 18 * s, gap = 24 * s, paragraph_gap = 16 * s, link_gap = 8 * s;
-+  const float pad = 12 * s, gap = 16 * s, paragraph_gap = layout::kItemGap * s, link_gap = 4 * s;
-   const float font_size = ImGui::GetFontSize();
-   ImFont* font = fonts().semibold;
--  const ImVec2 button(SponsorButtonWidth(sponsor, font, font_size, s), 40 * s);
-+  const ImVec2 button(SponsorButtonWidth(sponsor, font, font_size, s), layout::kControlHeight * s);
-   const float text_w = std::max(w - button.x - gap - pad * 2, 160 * s);
-   const float message_h = ImGui::CalcTextSize(message, nullptr, false, text_w).y;
-   const float note_h = ImGui::CalcTextSize(note, nullptr, false, text_w).y;
--  const float link_size = fonts().size * 0.84f * s;
-+  const float link_size = layout::kTextHelp * s;
-   const float h = std::max(message_h + paragraph_gap + note_h, button.y + link_gap + link_size) + pad * 2;
-   ImDrawList* dl = ImGui::GetWindowDrawList();
-   dl->AddRectFilled(p, ImVec2(p.x + w, p.y + h), Col(t.frame, 0.35f), 12 * s);
-@@ -679,7 +749,7 @@ void Ui::SponsorCard(const char* message, const char* note) {
-            link_font, link_size, Col(kSponsorLinkColor), shown.c_str(), sponsor.url);
-   ImGui::PopItemFlag();
- 
--  ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h + 14 * s));
-+  ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h + layout::kItemGap * s));
-   ImGui::Dummy(ImVec2(0, 0));
- }
- 
-@@ -690,8 +760,8 @@ void Ui::Spacer(float height) {
+@@ -598,8 +668,8 @@ void Ui::Spacer(float height) {
  
  bool Ui::Section(const char* title, bool open_by_default) {
    LeaveRows();
@@ -418,7 +391,7 @@ index 200758e..b18a14e 100644
    const bool open = ImGui::CollapsingHeader(title, open_by_default ? ImGuiTreeNodeFlags_DefaultOpen : 0);
    ImGui::PopFont();
    return open;
-@@ -760,7 +830,7 @@ void Ui::AchievementGrid(const std::vector<AchievementCard>& cards, int max_colu
+@@ -668,7 +738,7 @@ void Ui::AchievementGrid(const std::vector<AchievementCard>& cards, int max_colu
  // ---------------------------------------------------------------- launcher --
  Launcher::Launcher(LauncherConfig config) : config_(std::move(config)) {
    ui_.launcher_ = this;
@@ -427,7 +400,7 @@ index 200758e..b18a14e 100644
    page_ = std::clamp(config_.start_page, 0, std::max(0, int(config_.pages.size()) - 1));
    if (config_.settings)
      for (const std::string& key : config_.restart_keys) restart_baseline_.push_back(config_.settings->Get(key));
-@@ -909,7 +979,7 @@ Result Launcher::Frame() {
+@@ -817,7 +887,7 @@ Result Launcher::Frame() {
    ImGui::PushFont(fonts.regular, fonts.size);
    s_ = ImGui::GetFontSize() / fonts.size;
    ui_.scale_ = s_;
@@ -436,7 +409,7 @@ index 200758e..b18a14e 100644
  
    const ImGuiViewport* vp = ImGui::GetMainViewport();
    ImGui::SetNextWindowPos(vp->Pos);
-@@ -920,15 +990,15 @@ Result Launcher::Frame() {
+@@ -828,15 +898,15 @@ Result Launcher::Frame() {
                     ImGuiWindowFlags_NoBringToFrontOnFocus);
    ImGui::PopStyleVar();
    const float w = vp->Size.x, h = vp->Size.y;
@@ -457,7 +430,7 @@ index 200758e..b18a14e 100644
    ImGui::SetCursorPos(ImVec2(margin, body_top));
    DrawSidebar(ImVec2(sidebar_w, body_h));
    ImGui::SetCursorPos(ImVec2(margin * 2 + sidebar_w, body_top));
-@@ -1008,7 +1078,7 @@ void Launcher::DrawHeader(ImVec2 origin, float w, float h) {
+@@ -916,7 +986,7 @@ void Launcher::DrawHeader(ImVec2 origin, float w, float h) {
      dl->AddRectFilledMultiColor(ImVec2(origin.x, p1.y - h * 0.35f), p1, Col(t.bg, 0.0f), Col(t.bg, 0.0f),
                                  Col(t.bg, 1.0f), Col(t.bg, 1.0f));
  
@@ -466,7 +439,7 @@ index 200758e..b18a14e 100644
    if (b.icon != ImTextureID{}) {
      const float icon = h * 0.46f;
      const ImVec2 i0(x, origin.y + (h - icon) * 0.45f);
-@@ -1016,12 +1086,12 @@ void Launcher::DrawHeader(ImVec2 origin, float w, float h) {
+@@ -924,12 +994,12 @@ void Launcher::DrawHeader(ImVec2 origin, float w, float h) {
                          IM_COL32_WHITE, 10 * s_);
      x += icon + 20 * s_;
    }
@@ -481,7 +454,7 @@ index 200758e..b18a14e 100644
    const ImU32 subtitle_color = Col(b.subtitle_color.value_or(t.accent));
    const float subtitle_x = x + 2 * s_;
    const float subtitle_y = title_y + title_size * 1.15f;
-@@ -1046,8 +1116,11 @@ void Launcher::DrawHeader(ImVec2 origin, float w, float h) {
+@@ -954,8 +1024,11 @@ void Launcher::DrawHeader(ImVec2 origin, float w, float h) {
  void Launcher::DrawSidebar(ImVec2 size) {
    const Theme& t = config_.theme;
    ImGui::BeginChild("##sidebar", size, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
@@ -495,7 +468,7 @@ index 200758e..b18a14e 100644
    ImGui::SetCursorPos(ImVec2(pad, pad));
    ImGui::PushFont(config_.fonts.semibold, 0.0f);
    for (int i = 0; i < int(config_.pages.size()); ++i) {
-@@ -1062,14 +1135,23 @@ void Launcher::DrawSidebar(ImVec2 size) {
+@@ -970,14 +1043,23 @@ void Launcher::DrawSidebar(ImVec2 size) {
      ImDrawList* dl = ImGui::GetWindowDrawList();
      if (selected || hot)
        dl->AddRectFilled(pos, ImVec2(pos.x + item.x, pos.y + item.y), Col(selected ? t.accent : t.frame), 8 * s_);
@@ -521,7 +494,7 @@ index 200758e..b18a14e 100644
    ImGui::PopFont();
    ImGui::EndChild();
  }
-@@ -1081,29 +1163,41 @@ void Launcher::DrawContent(ImVec2 size) {
+@@ -989,29 +1071,41 @@ void Launcher::DrawContent(ImVec2 size) {
      return;
    }
    const Page& page = config_.pages[size_t(page_)];
@@ -572,7 +545,7 @@ index 200758e..b18a14e 100644
    ImGui::EndChild();
    ImGui::PopStyleColor();
    ImGui::EndChild();
-@@ -1111,23 +1205,25 @@ void Launcher::DrawContent(ImVec2 size) {
+@@ -1019,25 +1113,28 @@ void Launcher::DrawContent(ImVec2 size) {
  
  void Launcher::DrawFooter(ImVec2 origin, float w, float h) {
    const Theme& t = config_.theme;
@@ -592,22 +565,9 @@ index 200758e..b18a14e 100644
                Col(show_status ? t.accent : t.dim), show_status ? status_.c_str() : T(config_.note.c_str()));
  
    const float right = origin.x + w;
--  const float quit_x = right - play_w - bw * 2 - 24 * s_;
+-  ImGui::SetCursorScreenPos(ImVec2(right - play_w - bw * 2 - 24 * s_, cy - bh * 0.5f));
 +  const float quit_x = right - play_w - bw * 2 - gap * 2;
-   const SponsorLink& sponsor = config_.sponsor;
-   if (!sponsor.url.empty()) {
-     ImFont* font = config_.fonts.semibold;
--    const float font_size = ImGui::GetFontSize() * 0.94f;
--    const ImVec2 size(SponsorButtonWidth(sponsor, font, font_size, s_), bh * 0.85f);
--    const float x = quit_x - 12 * s_ - size.x;
-+    const float font_size = ImGui::GetFontSize();
-+    const ImVec2 size(SponsorButtonWidth(sponsor, font, font_size, s_), bh);
-+    const float x = quit_x - gap - size.x;
-     const float text_w =
-         std::max(config_.fonts.regular->CalcTextSizeA(small, FLT_MAX, 0.0f, T(config_.hints.c_str())).x,
-                  config_.fonts.regular->CalcTextSizeA(small, FLT_MAX, 0.0f, T(config_.note.c_str())).x);
-@@ -1140,12 +1236,12 @@ void Launcher::DrawFooter(ImVec2 origin, float w, float h) {
-   ImGui::SetCursorScreenPos(ImVec2(quit_x, cy - bh * 0.5f));
++  ImGui::SetCursorScreenPos(ImVec2(quit_x, cy - bh * 0.5f));
    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 12 * s_);
    if (ImGui::Button(T("Quit"), ImVec2(bw, bh))) want_quit_ = true;
 -  ImGui::SameLine(0, 12 * s_);
@@ -622,7 +582,7 @@ index 200758e..b18a14e 100644
  }
  
  void Launcher::DrawPlayButton(ImVec2 size, bool can_play) {
-@@ -1166,7 +1262,7 @@ void Launcher::DrawPlayButton(ImVec2 size, bool can_play) {
+@@ -1058,7 +1155,7 @@ void Launcher::DrawPlayButton(ImVec2 size, bool can_play) {
    }
    dl->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y),
                      can_play ? Col(hot ? t.accent_hot : t.accent) : Col(hot ? t.frame_hot : t.frame), r);

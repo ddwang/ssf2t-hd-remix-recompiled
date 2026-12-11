@@ -34,15 +34,20 @@ jobs:
           try { Invoke-WebRequest $env:BASE_XEX_URL -OutFile game/extracted/default.xex -MaximumRetryCount 2 }
           catch { throw 'The private base game download failed.' }
 
-      - name: Install the updater toolchain
-        run: C:\msys64\usr\bin\bash.exe -lc "pacman -S --needed --noconfirm mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-llvm mingw-w64-clang-x86_64-lld"
+      # The patched runtime's own fingerprint (ReXGlue baseline, compiler, build settings, patches), so a runner
+      # image with a new Visual Studio gets a new cache entry instead of rebuilding over a stale one every run.
+      - name: Fingerprint the patched runtime inputs
+        id: inputs
+        run: |
+          . ./tools/rexruntime-patch.ps1
+          "sha=$(Get-RuntimeInputsSha256)" >> $env:GITHUB_OUTPUT
 
       - name: Restore the patched Windows SDK
         id: sdk
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: tools/rexglue/win-amd64
-          key: windows-2025-sdk-${{ hashFiles('patches/rexglue-sdk/**', 'tools/*runtime*.ps1', 'tools/codegen.ps1') }}
+          key: windows-2025-sdk-${{ steps.inputs.outputs.sha }}-${{ hashFiles('tools/*runtime*.ps1', 'tools/codegen.ps1') }}
 
       - name: Prepare the base game and patched runtime
         run: |

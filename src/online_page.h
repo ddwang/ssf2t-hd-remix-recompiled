@@ -73,6 +73,7 @@ class OnlinePage {
   ConnectionTestAttention attention_;
   char lobby_url_[2048] = {};
   char stun_servers_[2048] = {};
+  std::string stun_shown_;  // the saved STUN servers stun_servers_ was filled from
   bool editing_url_ = false;
   int recorded_tests_ = 0;
   char add_code_[kFriendCodeFieldSize] = {};

@@ -460,6 +460,10 @@ Separate servers with commas. Enter off to disable STUN.	Separe os servidores co
 UPnP	UPnP
 Select Use address to switch lobbies.	Selecione Usar endereço para trocar de lobby.
 Enter a WebSocket address without spaces or fragments.	Insira um endereço WebSocket sem espaços ou fragmentos.
+the online service address must start with ws:// or wss://	o endereço do serviço online deve começar com ws:// ou wss://
+the online service address has an invalid port	o endereço do serviço online tem uma porta inválida
+the online service address has no host	o endereço do serviço online não tem host
+the online service address has an invalid host	o endereço do serviço online tem um host inválido
 Your friend code	Seu código de amigo
 Not available right now	Indisponível no momento
 Secret characters	Personagens secretos
@@ -729,6 +733,7 @@ Open preview	Abrir visualização
 Close preview	Fechar visualização
 Send report	Enviar relatório
 Sends the selected log after the privacy filter is applied.	Envia o log selecionado depois da aplicação do filtro de privacidade.
+Sends the selected log after the privacy filter is applied, to the lobby you chose instead of the developer.	Envia o log selecionado depois da aplicação do filtro de privacidade para o lobby escolhido, e não para o desenvolvedor.
 Sending...	Enviando...
 Sending your report...	Enviando seu relatório...
 This takes a few seconds.	Isso leva alguns segundos.
@@ -770,16 +775,16 @@ Submitted	Enviado em
 Status	Status
 Status updated	Status atualizado em
 Fixed in version	Corrigido na versão
-Message from developer	Mensagem do desenvolvedor
+Reply to your report	Resposta ao seu relatório
 New reply	Nova resposta
 A report has a new reply	Um relatório recebeu uma nova resposta
-The developer replied to one of your reports.	O desenvolvedor respondeu a um dos seus relatórios.
+Read the reply in My reports.	Leia a resposta em Meus relatórios.
 Loading...	Carregando...
 Hide report	Ocultar relatório
 What was sent	O que foi enviado
 Could not load the report. Try again in a moment.	Não foi possível carregar o relatório. Tente de novo em instantes.
 Remove from this device	Remover deste dispositivo
-Removes it from this list only. The report stays with the developer.	Remove apenas desta lista. O relatório continua com o desenvolvedor.
+Removes it from this list only. The report stays with the lobby that received it.	Remove apenas desta lista. O relatório continua com o lobby que o recebeu.
 Remove this report from this device?	Remover este relatório deste dispositivo?
 Open	Aberto
 Investigating	Investigando

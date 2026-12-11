@@ -64,6 +64,10 @@ def generate(force):
     template = (CONFIG / "manifest.template.toml").read_text()
     manifest = WORK / "manifest.toml"
     manifest.write_text(template.replace("@ROOT@", json.dumps(str(ROOT), ensure_ascii=False)[1:-1]))
+    # Shards of an earlier run that this run does not write would otherwise be copied into generated/base.
+    raw = WORK / "raw"
+    if raw.exists():
+        shutil.rmtree(raw)
     log = WORK / "codegen.log"
     with log.open("w") as stream:
         status = subprocess.run([REXGLUE, "codegen", "--ignore-stamp", manifest], cwd=WORK,
@@ -75,7 +79,7 @@ def generate(force):
     with tempfile.TemporaryDirectory(dir=OUTPUT.parent) as scratch:
         staged = Path(scratch) / "base"
         staged.mkdir()
-        for path in (WORK / "raw").iterdir():
+        for path in raw.iterdir():
             if path.suffix == ".cmake":
                 shutil.copyfile(path, staged / path.name)
             elif path.suffix in (".cpp", ".h"):

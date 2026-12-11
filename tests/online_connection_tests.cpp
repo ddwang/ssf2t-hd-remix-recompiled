@@ -430,10 +430,14 @@ void TestStunMessages() {
 }
 
 void TestStunServerList() {
-  CHECK(net::StunServers("off").empty() && net::StunServers("").empty());
+  CHECK(net::StunServers("off").empty());
+  CHECK(net::StunServers(" OFF ").empty() && net::StunServers("Off").empty());
   const auto two = net::StunServers("a.example:3478, b.example");
   CHECK(two.size() == 2 && two[0].first == "a.example" && two[0].second == 3478 && two[1].second == 3478);
-  CHECK(net::StunServers(net::kDefaultStunServers).size() == 2);
+  const auto defaults = net::StunServers(net::kDefaultStunServers);
+  CHECK(defaults.size() == 2);
+  for (const char* blank : {"", " \t", " , "}) CHECK(net::StunServers(blank) == defaults);
+  CHECK(net::StunServers(":3478").empty());  // a mistyped entry does not select the default servers
   CHECK(net::StunServers("c.example:19302")[0].second == 19302);
 }
 
@@ -803,6 +807,12 @@ int main() {
   CHECK(LobbyUrlFromInput("wss://example.test/lobby", error) == "wss://example.test/lobby");
   CHECK(LobbyUrlFromInput("https://", error).empty() && !error.empty());
   CHECK(LobbyUrlFromInput("   ", error).empty() && error.empty());
+  // Scheme and host case and the default port do not make another lobby (another profile folder).
+  CHECK(LobbyUrlFromInput("HTTPS://SSF2T-Lobby.SauloBenigno.Workers.Dev:443", error) == kDefaultServiceUrl);
+  CHECK(LobbyUrlFromInput("WSS://Example.Test:443/Lobby", error) == "wss://example.test/Lobby");
+  CHECK(LobbyUrlFromInput("ws://127.0.0.1:80", error) == "ws://127.0.0.1/");
+  CHECK(LobbyUrlFromInput("http://127.0.0.1:8791", error) == kLocalServiceUrl);
+  CHECK(LobbyUrlFromInput("wss://example.test:80/", error) == "wss://example.test:80/");
   TestRelayMakesOnlinePlayReady();
   TestReadyOnlyWhenTheServiceAndDirectConnectionsAreVerified();
   TestServiceProblems();

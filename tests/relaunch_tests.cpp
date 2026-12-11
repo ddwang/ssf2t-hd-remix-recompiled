@@ -102,7 +102,6 @@ void TestUnreadableCommandLine() {
   CHECK(!MakeRelaunchCommand({}, nullptr, "", kSkipLauncher).has_value());
 }
 
-#if defined(__APPLE__)
 void TestMacBundleArguments() {
   std::printf("macOS bundle arguments\n");
   const std::vector<std::string> args{
@@ -114,8 +113,14 @@ void TestMacBundleArguments() {
       "--game_data_root=game files", "--user_data_root=profile data", "", "literal ;& $()", kSkipLauncher};
   CHECK(command.executable == "/usr/bin/open");
   CHECK(command.argv == expected);
+  // The session log handoff reaches the next process through --env too, before its arguments.
+  const auto handoff = MakeMacBundleRelaunchCommand("/tmp/Test Game.app", {kSkipLauncher}, "/tmp",
+                                                    {"SSF2T_SESSION_LOG=/tmp/logs/ssf2t 3.log", "SSF2T_SESSION_PARENT=42"});
+  const std::vector<std::string> expected_handoff{
+      "/usr/bin/open", "-n", "-a", "/tmp/Test Game.app", "--env", "SSF2T_RELAUNCH_CWD=/tmp", "--env",
+      "SSF2T_SESSION_LOG=/tmp/logs/ssf2t 3.log", "--env", "SSF2T_SESSION_PARENT=42", "--args", kSkipLauncher};
+  CHECK(handoff.argv == expected_handoff);
 }
-#endif
 
 void TestWiring() {
   std::printf("relaunch wiring\n");
@@ -124,6 +129,7 @@ void TestWiring() {
   CHECK(Has(platform, "posix_spawn(&pid, command->executable.c_str()"));  // no shell, no command string
   CHECK(Has(platform, "BeginSessionLogHandoff();"));
   CHECK(Has(platform, "CancelSessionLogHandoff();"));
+  CHECK(Has(platform, "cwd.string(), SessionLogHandoffEnvironment())"));  // open -a drops this environment
   CHECK(!Has(platform, "system("));
   CHECK(!Has(platform, "popen("));
 
@@ -143,9 +149,7 @@ int main() {
   TestArguments();
   TestWorkingDirectory();
   TestUnreadableCommandLine();
-#if defined(__APPLE__)
   TestMacBundleArguments();
-#endif
   TestWiring();
   std::printf("%d checks, %d failures\n", g_checks, g_failures);
   return g_failures == 0 ? 0 : 1;

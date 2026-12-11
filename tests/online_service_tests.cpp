@@ -5,11 +5,13 @@
 // Run: ssf2t_online_service_tests
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <deque>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -97,7 +99,13 @@ struct UdpRig {
   ssf2t::netplay::Endpoint mapped{0xB371953F, 54114};  // 179.113.149.63:54114
   ssf2t::netplay::Endpoint stun_saw;                    // where the last STUN request came from
   bool answer = true;
-  int lookups = 0;
+  // Shared with the lookup threads, which can outlive the rig.
+  struct StunLookups {
+    std::mutex mutex;
+    std::vector<std::string> asked;
+    std::atomic<bool> hold = false;  // a lookup runs on its own thread and does not finish
+  };
+  std::shared_ptr<StunLookups> lookups = std::make_shared<StunLookups>();
 
   UdpRig() {
     socket.Open({58141, 58142}, true);
@@ -124,6 +132,17 @@ struct UdpRig {
       std::memcpy(reply + 20, attribute, sizeof attribute);
       stun.Send(from, reply, sizeof reply);
     }
+  }
+
+  // A lookup starts on another thread, so it may not count at once.
+  bool AwaitLookups(const std::vector<std::string>& servers) const {
+    for (int i = 0; i < 200 && Lookups().size() < servers.size(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    return Lookups() == servers;
+  }
+
+  std::vector<std::string> Lookups() const {
+    std::lock_guard<std::mutex> lock(lookups->mutex);
+    return lookups->asked;
   }
 
   std::vector<PunchPacket> PeerHeard() {
@@ -189,8 +208,13 @@ struct Rig {
     };
     if (udp) {
       config.game_socket = socket ? socket : &udp->socket;
-      config.resolve_stun = [udp](const std::string&) {
-        ++udp->lookups;
+      if (udp->lookups->hold) config.synchronous_probes = false;
+      config.resolve_stun = [lookups = udp->lookups](const std::string& servers) {
+        {
+          std::lock_guard<std::mutex> lock(lookups->mutex);
+          lookups->asked.push_back(servers);
+        }
+        while (lookups->hold) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         return std::vector<ssf2t::netplay::Endpoint>{{0x7F000001, 58149}};
       };
     }
@@ -575,7 +599,7 @@ void TestMatchAdvertisesTheGameSocketsMappedEndpoint() {
   Rig rig(kGuestBase013, false, kToken, &udp);
   rig.StartPlayerMatchAsHost();
   CHECK(rig.Count("match.endpoint") == 0);  // nothing goes out before the socket's own mapping is known
-  CHECK(udp.lookups == 1);
+  CHECK(udp.Lookups().size() == 1);
   Discover(rig, udp);
   CHECK(udp.stun_saw == udp.Game());  // the STUN request left from the gameplay socket itself
   const std::string endpoint = rig.LastRequest("match.endpoint");
@@ -863,7 +887,7 @@ void TestNextMatchReusesTheSocketAndIgnoresTheOldOne() {
     WaitForLoopback();
   }
   CHECK(rig.Count("match.endpoint") == before + 1);
-  CHECK(udp.lookups == 1);  // STUN servers looked up once, reused
+  CHECK(udp.Lookups().size() == 1);  // STUN servers looked up once, reused
   CHECK(udp.stun_saw == udp.Game() && udp.socket.bound_port() == 58141);
   rig.Feed(PeerJson("m3", "join", "\"ip\":\"203.0.113.9\",\"port\":7002,\"lan\":[],\"same_network\":false,"
                                   "\"public_ip\":\"127.0.0.1\",\"public_port\":58148"));
@@ -1202,6 +1226,37 @@ void TestChangeNetworkDuringConnectionTest() {
   rig.service->TestConnection();
   CHECK(rig.test_request.url == kLocalServiceUrl && rig.test_request.stun == "off" && !rig.test_request.upnp);
   CHECK((rig.identity_urls == std::vector<std::string>{"wss://example.test/", kLocalServiceUrl}));
+}
+
+void TestStunOnlyChangeKeepsTheLobby() {
+  Rig rig;
+  rig.SignIn();
+  rig.service->TestConnection();
+  rig.service->SetNetwork({"wss://example.test/", "off", false});
+  rig.Tick();
+  CHECK(!rig.service->snapshot().test && !rig.service->snapshot().testing);
+  CHECK(rig.channels.size() == 1 && !rig.channels[0]->closed);
+  CHECK(rig.service->snapshot().connection == Connection::kOnline);
+  rig.service->TestConnection();
+  CHECK(rig.test_request.stun == "off" && !rig.test_request.upnp);
+}
+
+// The player can change the STUN servers in the launcher while a match still looks the old ones up.
+void TestStunChangeDuringAMatchLookupUsesTheNewServers() {
+  UdpRig udp;
+  udp.lookups->hold = true;
+  Rig rig(kGuestBase013, false, kToken, &udp);
+  rig.service->SetNetwork({"wss://example.test/", "old.example", true});
+  rig.StartPlayerMatchAsHost();
+  rig.service->SetNetwork({"wss://example.test/", "old.example", false});
+  rig.Tick();
+  CHECK(udp.AwaitLookups({"old.example"}));  // UPnP alone starts no new lookup
+  rig.service->SetNetwork({"wss://example.test/", "new.example", false});
+  rig.Tick();
+  CHECK(udp.AwaitLookups({"old.example", "new.example"}) && rig.Count("match.endpoint") == 0);
+  udp.lookups->hold = false;
+  Discover(rig, udp);
+  CHECK(Contains(rig.LastRequest("match.endpoint"), "\"public_ip\":\"179.113.149.63\",\"public_port\":54114"));
 }
 
 void TestTemporaryIdentityGetsASuffix() {
@@ -3187,6 +3242,8 @@ int main() {
   TestMalformedServerMessagesAreIgnored();
   TestConnectionTestRunsOnlyWhenEnabled();
   TestChangeNetworkDuringConnectionTest();
+  TestStunOnlyChangeKeepsTheLobby();
+  TestStunChangeDuringAMatchLookupUsesTheNewServers();
   TestEveryConnectionReportCountsAsFinished();
   TestTemporaryIdentityGetsASuffix();
   TestFriendRowTexts();

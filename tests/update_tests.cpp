@@ -1,4 +1,4 @@
-// Updater tests: semantic versions, release parsing, SHA-256, ZIP path safety, staging validation, jobs and rollback.
+// Updater tests: semantic versions, release parsing, SHA-256, ZIP path safety, staging validation and jobs.
 
 #include <chrono>
 #include <cstdio>
@@ -13,7 +13,6 @@
 
 #include "update_restart_arguments.h"
 #include "updater/github_release.h"
-#include "updater/install_transaction.h"
 #include "updater/json.h"
 #include "updater/sha256.h"
 #include "updater/third_party/miniz/miniz.h"
@@ -350,147 +349,6 @@ void TestJobs() {
     CHECK(read->install_dir == install);
     CHECK(read->restart_arguments == job.restart_arguments);
   }
-
-  CHECK(ValidateInstallJob(job, error));
-
-  UpdateJob inside = job;
-  inside.staging_dir = install / "staging";
-  std::filesystem::create_directories(inside.staging_dir);
-  CHECK(!ValidateInstallJob(inside, error));
-
-  UpdateJob relative = job;
-  relative.manifest_file = "manifest.txt";
-  CHECK(!ValidateInstallJob(relative, error));
-
-  UpdateJob outside = job;
-  outside.restart_executable = temp.path / "elsewhere.exe";
-  CHECK(!ValidateInstallJob(outside, error));
-
-  UpdateJob no_manifest = job;
-  no_manifest.manifest_file = temp.path / "missing.txt";
-  CHECK(!ValidateInstallJob(no_manifest, error));
-}
-
-void TestManifest() {
-  std::printf("manifest validation\n");
-  TempDir temp;
-  UpdateJob job;
-  const std::filesystem::path install = MakeJob(job, temp.path, "../evil\n");
-  WriteFile(install / "ssf2t_hd_remix.exe", "old launcher");
-  WriteFile(job.staging_dir / "ssf2t_hd_remix.exe", "new launcher");
-  std::string error;
-  InstallOutcome outcome = InstallFiles(job, {}, false);
-  CHECK(outcome.status == InstallStatus::kInvalidJob);
-  CHECK(ReadFile(install / "ssf2t_hd_remix.exe") == "old launcher");
-
-  WriteFile(job.manifest_file, "game/default.xex\n");
-  WriteFile(job.staging_dir / "game" / "default.xex", "replacement");
-  outcome = InstallFiles(job, {}, false);
-  CHECK(outcome.status == InstallStatus::kInvalidJob);
-  CHECK(ReadFile(install / "ssf2t_hd_remix.exe") == "old launcher");
-
-  WriteFile(job.manifest_file, "missing.dll\n");
-  outcome = InstallFiles(job, {}, false);
-  CHECK(outcome.status == InstallStatus::kInvalidJob);
-
-  WriteFile(job.manifest_file, "");
-  outcome = InstallFiles(job, {}, false);
-  CHECK(outcome.status == InstallStatus::kInvalidJob);
-
-  WriteFile(job.manifest_file, "ssf2t_hd_remix.exe\nrexruntime.dll\nssf2t_hd_remix.exe\n");
-  WriteFile(job.staging_dir / "rexruntime.dll", "new runtime");
-  outcome = InstallFiles(job, {}, false);
-  CHECK(outcome.status == InstallStatus::kSuccess);
-  CHECK(ReadFile(install / "ssf2t_hd_remix.exe") == "new launcher");
-  CHECK(ReadFile(install / "rexruntime.dll") == "new runtime");
-}
-
-void TestSameVersionReplacement() {
-  std::printf("same-version replacement\n");
-  TempDir temp;
-  UpdateJob job;
-  const std::filesystem::path install = MakeJob(job, temp.path, "ssf2t_hd_remix.exe\nrelease-version.txt\n");
-  job.restart_executable = install / "ssf2t_hd_remix.exe";
-  WriteFile(install / "ssf2t_hd_remix.exe", "DEVELOPMENT_BUILD");
-  WriteFile(install / "release-version.txt", "0.4.0");
-  WriteFile(install / "user_data" / "settings.toml", "player settings");
-  WriteFile(install / "notes.txt", "keep me");
-  WriteFile(job.staging_dir / "ssf2t_hd_remix.exe", "PUBLIC_RELEASE");
-  WriteFile(job.staging_dir / "release-version.txt", "0.4.0");
-
-  const InstallOutcome outcome = InstallFiles(job, {}, false);
-  CHECK(outcome.status == InstallStatus::kSuccess);
-  CHECK(ReadFile(install / "ssf2t_hd_remix.exe") == "PUBLIC_RELEASE");
-  CHECK(ReadFile(install / "release-version.txt") == "0.4.0");
-  CHECK(ReadFile(install / "user_data" / "settings.toml") == "player settings");
-  CHECK(ReadFile(install / "notes.txt") == "keep me");
-}
-
-void TestRollback() {
-  std::printf("install and rollback\n");
-  TempDir temp;
-  UpdateJob job;
-  const std::filesystem::path install = MakeJob(job, temp.path, "");
-  const std::filesystem::path staging = job.staging_dir;
-  const std::filesystem::path manifest = job.manifest_file;
-  WriteFile(install / "ssf2t_hd_remix.exe", "old launcher");
-  WriteFile(install / "rexruntime.dll", "old runtime");
-  WriteFile(install / "user_data" / "settings.toml", "player settings");
-  WriteFile(install / "user_data" / "584108A4" / "profile.bin", "profile data");
-  WriteFile(install / "game" / "default.xex", "game files");
-  WriteFile(install / "game" / "extracted" / "flog_x360.fpg", "game assets");
-  WriteFile(install / "logs" / "session.log", "log");
-  WriteFile(install / "cache" / "584108A4" / "pipeline.bin", "shader cache");
-  WriteFile(install / "custom-notes.txt", "keep me");
-
-  auto stage = [&] {
-    WriteFile(staging / "ssf2t_hd_remix.exe", "new launcher");
-    WriteFile(staging / "trg-updater.exe", "new helper");
-    WriteFile(staging / "rexruntime.dll", "new runtime");
-    WriteFile(staging / "assets" / "new" / "data.png", "new nested file");
-    WriteFile(manifest, "ssf2t_hd_remix.exe\ntrg-updater.exe\nrexruntime.dll\nassets/new/data.png\n");
-  };
-  stage();
-
-  int replacements = 0;
-  InstallOptions fail;
-  fail.replace = [&replacements](const std::filesystem::path& from, const std::filesystem::path& to) {
-    ++replacements;
-    if (replacements == 3) {
-      return false;
-    }
-    std::error_code ec;
-    std::filesystem::rename(from, to, ec);
-    return !ec;
-  };
-  InstallOutcome failed = InstallFiles(job, fail, false);
-  CHECK(failed.status == InstallStatus::kInstallFailedRolledBack);
-  CHECK(ReadFile(install / "ssf2t_hd_remix.exe") == "old launcher");
-  CHECK(!std::filesystem::exists(install / "trg-updater.exe"));
-  CHECK(ReadFile(install / "rexruntime.dll") == "old runtime");
-  CHECK(ReadFile(install / "user_data" / "settings.toml") == "player settings");
-  CHECK(ReadFile(install / "user_data" / "584108A4" / "profile.bin") == "profile data");
-  CHECK(ReadFile(install / "game" / "default.xex") == "game files");
-  CHECK(ReadFile(install / "game" / "extracted" / "flog_x360.fpg") == "game assets");
-  CHECK(ReadFile(install / "logs" / "session.log") == "log");
-  CHECK(ReadFile(install / "cache" / "584108A4" / "pipeline.bin") == "shader cache");
-  CHECK(ReadFile(install / "custom-notes.txt") == "keep me");
-
-  stage();
-  replacements = 0;
-  const InstallOutcome success = InstallFiles(job, {}, false);
-  CHECK(success.status == InstallStatus::kSuccess);
-  CHECK(ReadFile(install / "ssf2t_hd_remix.exe") == "new launcher");
-  CHECK(ReadFile(install / "trg-updater.exe") == "new helper");
-  CHECK(ReadFile(install / "rexruntime.dll") == "new runtime");
-  CHECK(ReadFile(install / "assets" / "new" / "data.png") == "new nested file");
-  CHECK(ReadFile(install / "user_data" / "settings.toml") == "player settings");
-  CHECK(ReadFile(install / "user_data" / "584108A4" / "profile.bin") == "profile data");
-  CHECK(ReadFile(install / "game" / "default.xex") == "game files");
-  CHECK(ReadFile(install / "game" / "extracted" / "flog_x360.fpg") == "game assets");
-  CHECK(ReadFile(install / "logs" / "session.log") == "log");
-  CHECK(ReadFile(install / "cache" / "584108A4" / "pipeline.bin") == "shader cache");
-  CHECK(ReadFile(install / "custom-notes.txt") == "keep me");
 }
 
 void TestPackagingNames() {
@@ -500,7 +358,8 @@ void TestPackagingNames() {
   const std::string cmake = ReadFile(root / "CMakeLists.txt");
   const std::string windows_package = ReadFile(root / "tools" / "package-release.ps1");
   const std::string linux_package = ReadFile(root / "tools" / "package-linux.sh");
-  const std::string launcher = ReadFile(root / "src" / "launcher.cpp");
+  std::string launcher = ReadFile(root / "src" / "launcher.cpp");
+  std::erase(launcher, '\r');  // a checkout may have CRLF line endings
 
   CHECK(config.find("https://api.github.com/repos/saulob/ssf2t-hd-remix-recompiled/releases/latest") !=
         std::string::npos);
@@ -519,10 +378,13 @@ void TestPackagingNames() {
   CHECK(config.find("*value == \"1\"") != std::string::npos);
 
   CHECK(cmake.find("project(ssf2t_hd_remix VERSION") != std::string::npos);
-  CHECK(cmake.find("trg-updater") != std::string::npos);
+  // The launcher never starts the updater, and no build or release carries its helper.
+  CHECK(ReadFile(root / "src" / "update_config.h").find("constexpr bool kSelfUpdater = false;") != std::string::npos);
+  CHECK(launcher.find("if constexpr (kSelfUpdater) {\n      updater_ = std::make_unique") != std::string::npos);
+  CHECK(cmake.find("trg-updater") == std::string::npos);
   CHECK(cmake.find("update_config.cpp") != std::string::npos);
   CHECK(windows_package.find("SSF2THDRemix-v$Version$flavor-windows-x64") != std::string::npos);
-  CHECK(windows_package.find("trg-updater.exe") != std::string::npos);
+  CHECK(windows_package.find("trg-updater") == std::string::npos);
   CHECK(windows_package.find("project\\(\\s*ssf2t_hd_remix\\s+VERSION") != std::string::npos);
   CHECK(linux_package.find("SSF2THDRemix-v$VERSION-x86_64") != std::string::npos);
   CHECK(linux_package.find("project\\([[:space:]]*ssf2t_hd_remix[[:space:]]+VERSION") != std::string::npos);
@@ -532,12 +394,10 @@ void TestPackagingNames() {
   CHECK(launcher.find("\"0.1.0\"") == std::string::npos);
   CHECK(config.find("\"0.1.0\"") == std::string::npos);
 
-  for (const char* leaf : {"install_transaction.cpp", "update_job.cpp", "helper_main.cpp"}) {
-    const std::string source = ReadFile(root / "src" / "updater" / leaf);
-    CHECK(!source.empty());
-    CHECK(source.find("SemanticVersion") == std::string::npos);
-    CHECK(source.find("ParseVersion") == std::string::npos);
-  }
+  const std::string job = ReadFile(root / "src" / "updater" / "update_job.cpp");
+  CHECK(!job.empty());
+  CHECK(job.find("SemanticVersion") == std::string::npos);
+  CHECK(job.find("ParseVersion") == std::string::npos);
 }
 
 void TestRestartArguments() {
@@ -689,9 +549,6 @@ int main() {
   TestSha256();
   TestZipAndStaging();
   TestJobs();
-  TestManifest();
-  TestSameVersionReplacement();
-  TestRollback();
   TestPackagingNames();
   TestRestartArguments();
   TestUrlPolicy();

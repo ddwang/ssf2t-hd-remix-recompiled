@@ -14,9 +14,9 @@ The ZIP holds one folder, `SSF2THDRemix-v<version>-windows-x64`, with `ssf2t_hd_
 
 The character packages of Evil Ryu and Violent Ken come from `assets\characters`, a local folder git ignores, and must match `src\character\character_packages.h`. `package-release.ps1` refuses to start without all of them; the scanner refuses a missing, stale or unknown package. See [ultra-fighters.md](ultra-fighters.md#package-lifecycle).
 
-`trg-updater.exe` in the ZIP is not the CMake build: `tools\build-updater.ps1` compiles the same `src\updater` sources with MSYS2 CLANG64 (`C:\msys64`, package `mingw-w64-clang-x86_64-toolchain`), with the toolchain and flags of the Dragon's Crown Pro PC update helper: static libc++, only Windows system DLLs and the Windows UCRT. Its debug information goes to `dist\SSF2THDRemix-v<version>-windows-x64-symbols\trg-updater.debug`, outside the ZIP; the executable keeps a `.gnu_debuglink` to it. `tools\test.ps1 -Config Release -BuildDir build-release` runs the helper tests against it as well.
-
 `tools\test-release-check.ps1` (part of `tools\test.ps1`) runs the scanner against staged folders that each add one forbidden item.
+
+`package-release.ps1` also reads the application manifest (`RT_MANIFEST`) of `ssf2t_hd_remix.exe` and refuses it unless it parses, asks for `asInvoker` exactly once without the `ms_asmv1:` block lld-link adds when `/MANIFESTUAC:NO` is missing, and declares `PerMonitorV2`. `tools\test-exe-manifest.ps1` (part of `tools\test.ps1`) tests that check; pass `-Exe` to run it on a build.
 
 ### Build a Windows base-game preview
 

@@ -30,7 +30,7 @@ def install(source, work):
 
     binary = work / "import-base"
     subprocess.run([
-        "c++", "-std=c++20", "-Isrc", "tools/import-base.cpp", "src/game_files.cpp", "src/stfs.cpp",
+        "c++", "-std=c++20", "-Isrc", "-DSSF2T_TITLE_UPDATE_IMAGE=0", "tools/import-base.cpp", "src/game_files.cpp", "src/stfs.cpp",
         "src/updater/sha256.cpp", "src/updater/update_paths.cpp", "src/localization/ui_text.cpp", "src/localization/game_text.cpp",
         "src/localization/pt_br_ui_text.cpp", "src/localization/pt_br_game_text.cpp", "-o", binary,
     ], cwd=ROOT, check=True)
@@ -42,7 +42,7 @@ if __name__ == "__main__":
     parser.add_argument("package", type=Path)
     source = parser.parse_args().package.resolve(strict=True)
     game = ROOT / "game"
-    if any(game / name in source.parents for name in ("extracted", "game-install-temp", "game-install-backup")):
+    if any(source.is_relative_to((game / name).resolve()) for name in ("extracted", "game-install-temp", "game-install-backup")):
         parser.error("Move the source package outside the installation folders first.")
     work = ROOT / "out/import-base"
     work.mkdir(parents=True, exist_ok=True)

@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace ssf2t {
@@ -27,6 +28,10 @@ void PrepareHardExit();
 // takes it once the previous process has exited.
 void BeginSessionLogHandoff();
 void CancelSessionLogHandoff();
+
+// The handoff as NAME=VALUE entries, for a relaunch that does not pass this process's environment on (open -a on
+// macOS). Empty without a handoff, and on Windows, where the child inherits the environment.
+std::vector<std::string> SessionLogHandoffEnvironment();
 
 // Takes the inherited path only when it is a session log inside one of `allowed_folders`; anything
 // else, including a path supplied by an unrelated process, is ignored.

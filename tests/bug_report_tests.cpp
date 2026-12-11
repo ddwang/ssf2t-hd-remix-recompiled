@@ -855,7 +855,7 @@ void TestPageFollowsTheSharedLayout() {
        {"\"Selected log\"", "\"Last written\"", "\"Size\"", "\"View selected log\"", "\"My reports\"", "\"Refresh\"",
         "\"Checking...\"", "\"View details\"", "\"Hide details\"", "\"What was sent\"", "\"Hide report\"",
         "\"Remove from this device\"", "\"Remove this report from this device?\"", "\"Remove\"", "\"Cancel\"",
-        "\"Fixed in version\"", "\"Message from developer\"", "\"Status updated\"", "\"Send this log\"",
+        "\"Fixed in version\"", "\"Reply to your report\"", "\"Status updated\"", "\"Send this log\"",
         "\"No reports sent from this device\"", "\"A report has an update\"",
         "\"What were you doing, what went wrong, and does it happen every time?\"",
         "\"This report is no longer available online.\""}) {
@@ -875,13 +875,13 @@ void TestPageFollowsTheSharedLayout() {
   CHECK(!Has(margin, "ImGui::GetCurrentWindow()->"));
 }
 
-// The developer's reply has its own panel above the facts; unread replies mark the row, the page banner and the sidebar.
+// A reply has its own panel above the facts; unread replies mark the row, the page banner and the sidebar.
 void TestDeveloperReplyIsProminent() {
   const std::string page = Source("src/bug_report_page.cpp");
   CHECK(Has(page, "void DrawDeveloperMessage(trg::Ui& ui, const std::string& message, bool fresh) {"));
   CHECK(Has(page, "void NewReplyMarker(trg::Ui& ui) {"));
-  CHECK(Has(page, "Tr(\"Message from developer\")") && Has(page, "Tr(\"New reply\")"));
-  CHECK(!Has(page, "Fact(ui, \"Message from developer\""));
+  CHECK(Has(page, "Tr(\"Reply to your report\")") && Has(page, "Tr(\"New reply\")"));
+  CHECK(!Has(page, "Fact(ui, \"Reply to your report\""));
 
   const size_t details = page.find("void MyReports::DrawDetails(");
   const std::string body = page.substr(details, page.find("\n}\n", details) - details);
@@ -919,8 +919,8 @@ void TestDeveloperReplyIsProminent() {
   CHECK(Has(history, "\"message_unseen\""));
 
   const std::string text = Source("src/localization/pt_br_ui_text.cpp");
-  for (const char* row : {"Message from developer\tMensagem do desenvolvedor\n", "New reply\tNova resposta\n",
-                          "A report has a new reply\t", "The developer replied to one of your reports.\t"}) {
+  for (const char* row : {"Reply to your report\tResposta ao seu relat\xC3\xB3rio\n", "New reply\tNova resposta\n",
+                          "A report has a new reply\t", "Read the reply in My reports.\t"}) {
     CHECK(Has(text, row));
   }
 }

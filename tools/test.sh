@@ -331,7 +331,7 @@ SUITES=(
   "GPU fence wait|ssf2t_gpu_fence_wait_tests|$A_DISP"
   "achievements|ssf2t_achievement_tests|$A_ACH"
   "achievement metadata (real game files)|ssf2t_achievement_metadata_tests|$A_ACH"
-  "updater (release JSON, ZIP, staging, rollback, AppImage target)|ssf2t_update_tests|$A_UPD;$A_DATA"
+  "updater (release JSON, ZIP, staging, AppImage target)|ssf2t_update_tests|$A_UPD;$A_DATA"
   "log path|ssf2t_log_path_tests|$A_DATA"
   "guest clock|ssf2t_guest_clock_tests|$A_CORE"
   "file dialog|ssf2t_file_dialog_tests|$A_CORE"
@@ -506,7 +506,6 @@ STUB
   clang-20 -shared -fPIC -O1 -Wl,-rpath,'$ORIGIN' "$fix/lib.c" -o "$bin/librexgpu-xenos.so" || return 1
   cp "$SRC/config/ssf2t_hd_remix.toml" "$bin/$BIN_NAME.toml"
   cp "$SRC/assets/launcher/header-art.png" "$bin/assets/launcher/header-art.png"
-  cp "$SRC/assets/launcher/sponsor-heart.png" "$bin/assets/launcher/sponsor-heart.png"
   mkdir -p "$bin/assets/characters"
   for package in $CHARACTER_PACKAGES; do printf 'placeholder' >"$bin/assets/characters/$package"; done
   stage_appdir "$appdir" "$bin" "$fix/symbols" "$SRC"

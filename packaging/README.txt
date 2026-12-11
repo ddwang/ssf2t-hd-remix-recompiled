@@ -66,11 +66,9 @@ play.
 
 UPDATES
 -------
-The launcher checks the project's GitHub releases once per start. When a newer
-release exists, an update banner appears in the header; nothing is installed
-until you choose UPDATE NOW and then RESTART TO UPDATE. The update replaces
-only the port's own program files. The "game" folder, "user_data", saves,
-settings and logs are kept.
+The launcher does not check for updates. To update, download a newer release
+and extract it over the old folder. Your game files, saves, settings and logs
+are kept.
 
 
 WINDOWS SMARTSCREEN

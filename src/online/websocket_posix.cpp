@@ -338,6 +338,12 @@ std::unique_ptr<PosixSocket> OpenStream(const WsUrl& parts, int timeout_ms, std:
   return socket;
 }
 
+// The Host header names the port unless it is the scheme's default.
+std::string HostHeader(const WsUrl& parts) {
+  const bool default_port = parts.port == (parts.tls ? 443 : 80);
+  return parts.host + (default_port ? "" : ":" + std::to_string(parts.port));
+}
+
 }  // namespace
 
 std::unique_ptr<WebSocket> WebSocket::connect(const std::string& url, int timeout_ms, std::string* error) {
@@ -348,9 +354,7 @@ std::unique_ptr<WebSocket> WebSocket::connect(const std::string& url, int timeou
   uint8_t nonce[16];
   RandomBytes(nonce, sizeof(nonce));
   const std::string key = Base64(nonce, sizeof(nonce));
-  const bool default_port = parts.port == (parts.tls ? 443 : 80);
-  const std::string request = "GET " + parts.path + " HTTP/1.1\r\nHost: " + parts.host +
-                (default_port ? "" : ":" + std::to_string(parts.port)) +
+  const std::string request = "GET " + parts.path + " HTTP/1.1\r\nHost: " + HostHeader(parts) +
                 "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + key +
                 "\r\nSec-WebSocket-Version: 13\r\nUser-Agent: SSF2TPC\r\n\r\n";
   if (!socket->Write(request.data(), request.size())) {
@@ -392,7 +396,7 @@ bool http_get(const std::string& ws_url, const std::string& path, int timeout_ms
   if (!parse_ws_url(ws_url, parts, error)) return false;
   std::unique_ptr<PosixSocket> socket = OpenStream(parts, timeout_ms, error);
   if (!socket) return false;
-  const std::string request = "GET " + path + " HTTP/1.1\r\nHost: " + parts.host +
+  const std::string request = "GET " + path + " HTTP/1.1\r\nHost: " + HostHeader(parts) +
                 "\r\nConnection: close\r\nUser-Agent: SSF2TPC\r\n\r\n";
   if (!socket->Write(request.data(), request.size())) {
     if (error) *error = "the online service closed the connection";

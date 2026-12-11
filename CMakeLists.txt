@@ -457,24 +457,6 @@ if(UNIX AND NOT APPLE)
     )
 endif()
 
-# The update helper runs from the temporary update workspace, away from the installation, so it keeps its runtime
-# inside the executable. Release packages ship the MSYS2 CLANG64 build of these sources (tools/build-updater.ps1).
-if(WIN32)
-    add_executable(trg-updater WIN32
-        src/updater/helper_main.cpp
-        src/updater/install_transaction.cpp
-        src/updater/sha256.cpp
-        src/updater/update_job.cpp
-        src/updater/update_paths.cpp
-        src/updater/update_platform.cpp
-    )
-    target_include_directories(trg-updater PRIVATE src)
-    target_link_libraries(trg-updater PRIVATE shell32)
-    target_link_options(trg-updater PRIVATE -static)
-    set_property(TARGET trg-updater PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-    target_compile_options(trg-updater PRIVATE -Wall -Wextra)
-    add_dependencies(ssf2t_hd_remix trg-updater)
-endif()
 target_compile_definitions(ssf2t_hd_remix PRIVATE
     SSF2T_PORT_VERSION="${PROJECT_VERSION}"
     SSF2T_TRG_VERSION="${SSF2T_TRG_VERSION}"
@@ -511,7 +493,7 @@ foreach(_test physical_heap_stress title_thread_shutdown_tests)
         VERBATIM
     )
     if(NOT WIN32)
-        set_target_properties(${_name} PROPERTIES BUILD_RPATH "$ORIGIN")
+        set_target_properties(${_name} PROPERTIES BUILD_RPATH "${_test_runtime_rpath}")
     endif()
     add_dependencies(ssf2t_runtime_tests ${_name})
 endforeach()
@@ -683,7 +665,7 @@ add_executable(ssf2t_localization_tests EXCLUDE_FROM_ALL tests/localization_test
     src/localization/arcade_quotes.cpp src/localization/arcade_quotes_patch.cpp
     src/localization/baked_texture.cpp src/localization/pt_br_baked_textures.cpp
     src/localization/game_text.cpp src/localization/pt_br_game_text.cpp
-    src/localization/ui_text.cpp src/localization/pt_br_ui_text.cpp
+    src/localization/ui_text.cpp src/localization/pt_br_ui_text.cpp src/online/websocket.cpp
     src/updater/third_party/miniz/miniz.c)
 target_include_directories(ssf2t_localization_tests PRIVATE src)
 target_compile_definitions(ssf2t_localization_tests PRIVATE SSF2T_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -895,15 +877,15 @@ foreach(_test guest_clock d3d12_transfer_short_circuit d3d12_sampler_memo shared
     ssf2t_enable_thinlto(${_name})
     add_dependencies(ssf2t_runtime_tests ${_name})
 endforeach()
+target_compile_definitions(ssf2t_gpu_fence_wait_tests PRIVATE SSF2T_TITLE_UPDATE_IMAGE=${SSF2T_TITLE_UPDATE_IMAGE_BUILT})
 if(WIN32)
     target_link_libraries(ssf2t_gpu_fence_wait_tests PRIVATE synchronization)
 endif()
 
-# Updater logic without the runtime: versions, release JSON, SHA-256, ZIP safety, staging, jobs and rollback.
+# Updater logic without the runtime: versions, release JSON, SHA-256, ZIP safety, staging and jobs.
 add_executable(ssf2t_update_tests EXCLUDE_FROM_ALL
     tests/update_tests.cpp
     src/updater/github_release.cpp
-    src/updater/install_transaction.cpp
     src/updater/json.cpp
     src/updater/sha256.cpp
     src/updater/update_job.cpp
@@ -919,19 +901,6 @@ target_compile_options(ssf2t_update_tests PRIVATE -Wall -Wextra)
 add_dependencies(ssf2t_runtime_tests ssf2t_update_tests)
 if(WIN32)
     target_link_libraries(ssf2t_update_tests PRIVATE shell32)
-
-    add_executable(ssf2t_update_restart_marker WIN32 EXCLUDE_FROM_ALL tests/update_restart_marker.cpp)
-    target_link_options(ssf2t_update_restart_marker PRIVATE -static)
-    target_compile_options(ssf2t_update_restart_marker PRIVATE -Wall -Wextra)
-
-    add_executable(ssf2t_update_helper_tests EXCLUDE_FROM_ALL tests/update_helper_tests.cpp)
-    target_link_libraries(ssf2t_update_helper_tests PRIVATE shell32)
-    target_compile_options(ssf2t_update_helper_tests PRIVATE -Wall -Wextra)
-    target_compile_definitions(ssf2t_update_helper_tests PRIVATE
-        SSF2T_UPDATER_EXE="$<TARGET_FILE:trg-updater>"
-        SSF2T_RESTART_MARKER_EXE="$<TARGET_FILE:ssf2t_update_restart_marker>")
-    add_dependencies(ssf2t_update_helper_tests trg-updater ssf2t_update_restart_marker)
-    add_dependencies(ssf2t_runtime_tests ssf2t_update_helper_tests)
 endif()
 
 # The runtime reads its cvars from <exe dir>/ssf2t_hd_remix.toml.
@@ -948,9 +917,6 @@ add_custom_command(TARGET ssf2t_hd_remix POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/header-art.png"
         "$<TARGET_FILE_DIR:ssf2t_hd_remix>/assets/launcher/header-art.png"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/assets/launcher/sponsor-heart.png"
-        "$<TARGET_FILE_DIR:ssf2t_hd_remix>/assets/launcher/sponsor-heart.png"
     VERBATIM
 )
 

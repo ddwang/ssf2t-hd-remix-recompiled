@@ -1,6 +1,7 @@
 #include "online/stun.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <cstring>
 
@@ -23,8 +24,11 @@ std::string Trim(std::string text) {
 }  // namespace
 
 std::vector<std::pair<std::string, uint16_t>> StunServers(const std::string& list) {
+  if (list.find_first_not_of(" \t,") == std::string::npos) return StunServers(kDefaultStunServers);
   std::vector<std::pair<std::string, uint16_t>> out;
-  if (Trim(list) == "off") return out;
+  std::string choice = Trim(list);
+  for (char& c : choice) c = char(std::tolower(static_cast<unsigned char>(c)));
+  if (choice == "off") return out;
   size_t start = 0;
   while (start <= list.size()) {
     const size_t comma = list.find(',', start);

@@ -109,12 +109,8 @@ void CheckImage(const char* variant, const char* poll, const GpuWaitSites& sites
 
 void TestGeneratedCode() {
   CheckImage("base", "0x839a14b8", Base013GpuFence::kSites);
-#if defined(__APPLE__)
-  if (!std::filesystem::is_directory(std::filesystem::path(SSF2T_SOURCE_DIR) / "generated" / "tu")) {
-    return;
-  }
-#endif
-  CheckImage("tu", "0x839a1c10", TitleUpdate023GpuFence::kSites);
+  // A base-only build (SSF2T_TITLE_UPDATE_IMAGE=0) has no generated/tu to read.
+  if (SSF2T_TITLE_UPDATE_IMAGE) CheckImage("tu", "0x839a1c10", TitleUpdate023GpuFence::kSites);
 }
 
 void TestHardwareAddress() {

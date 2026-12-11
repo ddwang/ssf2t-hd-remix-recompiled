@@ -103,58 +103,144 @@ void Expect(bool ok, size_t feature, const std::string& what) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// Platform regions of a source file.
+// The lines of a source file a platform compiles.
 
-enum class Region { kCommon, kWindows, kLinux };
+// What the preprocessor decides for a platform; kUnknown when the condition depends on something else.
+enum class Truth { kFalse, kTrue, kUnknown };
 
-std::vector<Region> RegionsOf(const std::string& text, const std::string& file) {
-  const std::string name = Lower(fs::path(file).filename().string());
-  std::optional<Region> whole;
-  if (Has(name, "_win")) whole = Region::kWindows;
-  if (Has(name, "_posix") || Has(name, "_sdl")) whole = Region::kLinux;
-  struct Branch {
-    bool platform;
-    bool windows_in_if;
-    bool in_else;
+Truth Defined(const std::string& macro, size_t platform) {
+  if (macro == "_WIN32") return platform == 0 ? Truth::kTrue : Truth::kFalse;
+  if (macro == "__linux__") return platform == 1 ? Truth::kTrue : Truth::kFalse;
+  // macOS is not one of kPlatforms: neither Windows nor Linux compiles its lines.
+  if (macro == "__APPLE__") return Truth::kFalse;
+  return Truth::kUnknown;
+}
+
+// Evaluates defined(), !, && and || in an #if condition. Anything else is unknown.
+struct ConditionParser {
+  std::string text;
+  size_t platform;
+  size_t at = 0;
+
+  bool Eat(std::string_view token) {
+    while (at < text.size() && std::isspace(uint8_t(text[at]))) ++at;
+    if (text.compare(at, token.size(), token) != 0) return false;
+    at += token.size();
+    return true;
+  }
+
+  Truth Or() {
+    Truth left = And();
+    while (Eat("||")) {
+      const Truth right = And();
+      if (left == Truth::kTrue || right == Truth::kTrue) left = Truth::kTrue;
+      else if (left == Truth::kUnknown || right == Truth::kUnknown) left = Truth::kUnknown;
+    }
+    return left;
+  }
+
+  Truth And() {
+    Truth left = Not();
+    while (Eat("&&")) {
+      const Truth right = Not();
+      if (left == Truth::kFalse || right == Truth::kFalse) left = Truth::kFalse;
+      else if (left == Truth::kUnknown || right == Truth::kUnknown) left = Truth::kUnknown;
+    }
+    return left;
+  }
+
+  Truth Not() {
+    if (!Eat("!")) return Primary();
+    const Truth value = Not();
+    if (value == Truth::kUnknown) return value;
+    return value == Truth::kTrue ? Truth::kFalse : Truth::kTrue;
+  }
+
+  Truth Primary() {
+    Truth value = Truth::kUnknown;
+    if (Eat("(")) {
+      value = Or();
+      Eat(")");
+    } else if (Eat("defined")) {
+      const bool parenthesis = Eat("(");
+      Eat("");  // the spaces before the name
+      std::string macro;
+      while (at < text.size() && (std::isalnum(uint8_t(text[at])) || text[at] == '_')) macro += text[at++];
+      if (parenthesis) Eat(")");
+      value = Defined(macro, platform);
+    }
+    // A number, another macro, a call or a comparison.
+    for (int depth = 0; at < text.size(); ++at) {
+      const std::string_view rest = std::string_view(text).substr(at);
+      if (depth == 0 && (rest.starts_with("&&") || rest.starts_with("||") || rest.starts_with(")"))) break;
+      if (text[at] == '(') ++depth;
+      if (text[at] == ')') --depth;
+      if (!std::isspace(uint8_t(text[at]))) value = Truth::kUnknown;
+    }
+    return value;
+  }
+};
+
+Truth DirectiveCondition(std::string directive, size_t platform) {
+  directive = Trim(directive.substr(0, directive.find("//")));
+  const size_t space = directive.find_first_of(" \t(!");
+  if (space == std::string::npos) return Truth::kUnknown;
+  const std::string word = directive.substr(0, space);
+  const std::string rest = Trim(directive.substr(space));
+  if (word == "ifdef") return Defined(rest, platform);
+  if (word == "ifndef") return ConditionParser{"!defined(" + rest + ")", platform}.Or();
+  return ConditionParser{rest, platform}.Or();
+}
+
+// The platforms a source file belongs to by its name; every platform without a suffix.
+bool FileIsFor(const std::string& file, size_t platform) {
+  const std::string stem = Lower(fs::path(file).stem().string());
+  if (stem.ends_with("_win") || stem.ends_with("_win32")) return platform == 0;
+  if (stem.ends_with("_posix") || stem.ends_with("_sdl")) return platform == 1;
+  return !stem.ends_with("_macos");
+}
+
+// Which lines of the text a platform compiles. A condition that depends on more than the platform keeps every branch.
+std::vector<bool> CompiledLines(const std::string& text, const std::string& file, size_t platform) {
+  struct Chain {
+    bool compiled;
+    bool settled;  // an earlier branch of the chain is certainly the one compiled
   };
-  std::vector<Branch> stack;
-  std::vector<Region> regions;
+  const bool whole = FileIsFor(file, platform);
+  std::vector<Chain> stack;
+  std::vector<bool> compiled;
   std::istringstream lines(text);
   for (std::string line; std::getline(lines, line);) {
     const std::string trimmed = Trim(line);
     if (trimmed.starts_with("#")) {
       const std::string directive = Trim(trimmed.substr(1));
-      if (directive.starts_with("ifdef") || directive.starts_with("ifndef") || directive.starts_with("if")) {
-        const bool platform = Has(directive, "_WIN32");
-        const bool negated = directive.starts_with("ifndef") || Has(directive, "!defined(_WIN32)");
-        stack.push_back({platform, !negated, false});
+      if (directive.starts_with("if")) {
+        const Truth truth = DirectiveCondition(directive, platform);
+        stack.push_back({truth != Truth::kFalse, truth == Truth::kTrue});
+      } else if (directive.starts_with("elif") && !stack.empty()) {
+        const Truth truth = DirectiveCondition(directive, platform);
+        Chain& chain = stack.back();
+        chain.compiled = !chain.settled && truth != Truth::kFalse;
+        chain.settled = chain.settled || truth == Truth::kTrue;
       } else if (directive.starts_with("else") && !stack.empty()) {
-        stack.back().in_else = true;
+        stack.back().compiled = !stack.back().settled;
       } else if (directive.starts_with("endif") && !stack.empty()) {
         stack.pop_back();
       }
     }
-    Region region = Region::kCommon;
-    for (auto it = stack.rbegin(); it != stack.rend(); ++it) {
-      if (it->platform) {
-        region = (it->windows_in_if != it->in_else) ? Region::kWindows : Region::kLinux;
-        break;
-      }
-    }
-    regions.push_back(whole.value_or(region));
+    compiled.push_back(whole && std::all_of(stack.begin(), stack.end(), [](const Chain& chain) { return chain.compiled; }));
   }
-  return regions;
+  return compiled;
 }
 
 // The text a platform compiles: its own branches and the common lines.
 std::string PlatformText(const std::string& text, const std::string& file, size_t platform) {
-  const std::vector<Region> regions = RegionsOf(text, file);
-  const Region mine = platform == 0 ? Region::kWindows : Region::kLinux;
+  const std::vector<bool> compiled = CompiledLines(text, file, platform);
   std::string out;
   std::istringstream lines(text);
   size_t n = 0;
   for (std::string line; std::getline(lines, line); ++n) {
-    if (regions[n] == Region::kCommon || regions[n] == mine) out += line + "\n";
+    if (compiled[n]) out += line + "\n";
   }
   return out;
 }
@@ -242,7 +328,7 @@ CmakeSources ParseCmake() {
                 t.starts_with("endmacro(") || t.starts_with("endwhile(")) && !stack.empty()) stack.pop_back();
       const bool starts = (t.starts_with("set(SSF2T_") && Has(t, "SOURCES")) ||
                           (t.starts_with("list(APPEND SSF2T_") && Has(t, "SOURCES")) ||
-                          t.starts_with("add_executable(ssf2t_hd_remix") || t.starts_with("add_executable(trg-updater");
+                          t.starts_with("add_executable(ssf2t_hd_remix");
       if (starts) {
         collecting = true;
         depth = 0;
@@ -253,7 +339,6 @@ CmakeSources ParseCmake() {
             break;
           }
         }
-        if (t.starts_with("add_executable(trg-updater")) region = 'W';
       }
     }
     if (collecting) {
@@ -313,15 +398,16 @@ std::vector<std::string> SettingValues(const Context&, const std::string& token,
     const std::regex constant(R"re(constexpr char (k\w+Setting)\[\] = "([^"]*)";)re");
     for (const fs::path& path : SourceFiles()) {
       const std::string text = ReadText(path);
-      const std::vector<Region> regions = RegionsOf(text, Relative(path));
+      const std::vector<bool> windows = CompiledLines(text, Relative(path), 0);
+      const std::vector<bool> linux = CompiledLines(text, Relative(path), 1);
       std::istringstream lines(text);
       size_t n = 0;
       for (std::string line; std::getline(lines, line); ++n) {
         std::smatch match;
         if (!std::regex_search(line, match, constant)) continue;
         auto& values = constants[match[1]];
-        if (regions[n] != Region::kLinux) values[0] = match[2];
-        if (regions[n] != Region::kWindows) values[1] = match[2];
+        if (windows[n]) values[0] = match[2];
+        if (linux[n]) values[1] = match[2];
       }
     }
   }
@@ -365,6 +451,54 @@ bool SdkDeclares(const std::string& key, size_t platform) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+
+// The platform lines of fixed texts, so a parser change cannot quietly hand macOS lines to Windows or Linux.
+void CheckRegionParser() {
+  struct Case {
+    const char* file;
+    const char* text;
+    const char* windows;  // the words each platform compiles
+    const char* linux_words;
+  };
+  static constexpr Case kCases[] = {
+      {"src/sample.cpp", "common\n#if defined(_WIN32)\nwin\n#elif defined(__APPLE__)\napple\n#else\nlinux\n#endif\nafter\n",
+       "common win after", "common linux after"},
+      {"src/sample.cpp", "#ifdef __APPLE__\napple\n#else\nrest\n#endif\n", "rest", "rest"},
+      {"src/sample.cpp", "#ifndef _WIN32\n#if !defined(__APPLE__)\nlinux\n#else\napple\n#endif\n#endif\n", "", "linux"},
+      {"src/sample.cpp", "#if defined(__linux__)\nlinux\n#else\nrest\n#endif\n", "rest", "linux"},
+      {"src/sample.cpp", "#if defined(_WIN32) || defined(__APPLE__)\nshared\n#else\nlinux\n#endif\n", "shared", "linux"},
+      {"src/sample.cpp", "#if defined(_WIN32) || (defined(__APPLE__) && defined(__aarch64__))\nshared\n#endif\n", "shared", ""},
+      // A branch for a processor may or may not be compiled, and so may the #else after it.
+      {"src/sample.cpp", "#if defined(_WIN32)\nwin\n#elif defined(__x86_64__) && !defined(__APPLE__)\nx64\n#else\nother\n#endif\n",
+       "win", "x64 other"},
+      {"src/sample.cpp", "#if defined(__APPLE__) && defined(__aarch64__)\napple\n#elif defined(__x86_64__)\nx64\n#endif\n", "x64", "x64"},
+      {"src/sample.cpp", "#if __has_include(<x>) && (A > 1)\nmaybe\n#else\nother\n#endif\n", "maybe other", "maybe other"},
+      // An inner branch cannot bring back what its outer branch rules out.
+      {"src/sample.cpp", "#ifdef __APPLE__\n#ifdef _WIN32\nnever\n#else\napple\n#endif\n#endif\n", "", ""},
+      {"src/sample_posix.cpp", "common\n#if defined(__APPLE__)\napple\n#else\nlinux\n#endif\n", "", "common linux"},
+      {"src/sample_sdl.cpp", "common\n", "", "common"},
+      {"src/sample_win32.cpp", "common\n", "common", ""},
+      {"src/sample_macos.cpp", "common\n", "", ""},
+      {"src/sample_winner.cpp", "common\n", "common", "common"},
+  };
+  const auto words = [](const std::string& text) {
+    std::string out;
+    std::istringstream lines(text);
+    for (std::string line; std::getline(lines, line);) {
+      if (!line.starts_with("#")) out += (out.empty() ? "" : " ") + line;
+    }
+    return out;
+  };
+  for (const Case& test : kCases) {
+    for (size_t p = 0; p < kPlatformCount; ++p) {
+      ++g_checks;
+      const std::string got = words(PlatformText(test.text, test.file, p)), want = p == 0 ? test.windows : test.linux_words;
+      if (got != want) {
+        FailGlobal(PlatformLabel(p) + " compiles \"" + got + "\", not \"" + want + "\", of " + test.file + ":\n" + test.text);
+      }
+    }
+  }
+}
 
 void CheckRegistryShape() {
   std::set<std::string> names;
@@ -991,6 +1125,7 @@ int main(int argc, char** argv) {
 
   bool images_missing = false;
   if (mode != "images") {
+    CheckRegionParser();
     CheckRegistryShape();
     CheckBuildEnumeration(context);
     CheckGuestTables(context);

@@ -45,7 +45,7 @@ $Cases = [ordered]@{
     'user profile data'  = @{ Path = 'achievements\584108A4.toml' }
     'missing license'    = @{ Path = 'licenses\ReXGlue-LICENSE.txt'; Delete = $true }
     'missing readme'     = @{ Path = 'README.txt'; Delete = $true }
-    'missing updater'    = @{ Path = 'trg-updater.exe'; Delete = $true }
+    'update helper'      = @{ Path = 'trg-updater.exe' }
     'updater workspace'  = @{ Path = 'trg-update-1234\job.txt' }
     'updater log'        = @{ Path = 'trg-updater.log' }
     'save data'          = @{ Path = 'savegames.dat' }
@@ -80,12 +80,11 @@ try {
     foreach ($case in $Cases.Keys) {
         $stage = Join-Path $StageRoot ($case -replace '\W', '_')
         New-Item -ItemType Directory -Force $stage | Out-Null
-        foreach ($leaf in 'ssf2t_hd_remix.exe', 'trg-updater.exe', 'rexruntime.dll', 'rexgpu-xenos.dll', 'ssf2t_hd_remix.toml', 'README.txt', 'LICENSE') {
+        foreach ($leaf in 'ssf2t_hd_remix.exe', 'rexruntime.dll', 'rexgpu-xenos.dll', 'ssf2t_hd_remix.toml', 'README.txt', 'LICENSE') {
             Set-Content -LiteralPath (Join-Path $stage $leaf) -Value 'placeholder'
         }
         New-Item -ItemType Directory -Force (Join-Path $stage 'assets\launcher') | Out-Null
         Set-Content -LiteralPath (Join-Path $stage 'assets\launcher\header-art.png') -Value 'placeholder'
-        Set-Content -LiteralPath (Join-Path $stage 'assets\launcher\sponsor-heart.png') -Value 'placeholder'
         New-Item -ItemType Directory -Force (Join-Path $stage 'licenses') | Out-Null
         foreach ($leaf in 'ReXGlue-LICENSE.txt', 'THIRD-PARTY-LICENSES.txt') {
             Set-Content -LiteralPath (Join-Path $stage "licenses\$leaf") -Value 'placeholder'

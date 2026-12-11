@@ -241,11 +241,18 @@ void OnlinePage::DrawNetwork(trg::Ui& ui, const online::Snapshot& state) {
   ui.EndRows();
   if (ImGui::TreeNodeEx(Tr("Advanced network settings"), ImGuiTreeNodeFlags_SpanAvailWidth)) {
     const auto saved_stun = ui.settings().Get(kOnlineStunSetting, online::net::kDefaultStunServers);
-    if (ImGui::IsItemToggledOpen()) std::snprintf(stun_servers_, sizeof stun_servers_, "%s", saved_stun.c_str());
+    // Also refill after the saved value changes elsewhere, such as Reset all.
+    if (ImGui::IsItemToggledOpen() || saved_stun != stun_shown_) {
+      std::snprintf(stun_servers_, sizeof stun_servers_, "%s", saved_stun.c_str());
+      stun_shown_ = saved_stun;
+    }
     ui.Row("STUN servers", "Separate servers with commas. Enter off to disable STUN.");
     const bool enter = ImGui::InputTextWithHint("##stun", online::net::kDefaultStunServers, stun_servers_,
                                                 sizeof stun_servers_, ImGuiInputTextFlags_EnterReturnsTrue);
-    const std::string stun = *stun_servers_ ? stun_servers_ : online::net::kDefaultStunServers;
+    std::string stun = stun_servers_;
+    stun.erase(0, stun.find_first_not_of(" \t"));
+    stun.erase(stun.find_last_not_of(" \t") + 1);
+    if (stun.empty()) stun = online::net::kDefaultStunServers;
     if (stun != saved_stun && (ImGui::Button(Tr("Use servers")) || enter)) ui.settings().Set(kOnlineStunSetting, stun);
     ui.Toggle("UPnP", "Try port mapping during the connection test.", kOnlineUpnpSetting, true);
     ui.EndRows();

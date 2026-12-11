@@ -1,8 +1,8 @@
 diff --git a/include/trg/launcher.h b/include/trg/launcher.h
-index f810507..7066397 100644
+index 2528e85..aed44b6 100644
 --- a/include/trg/launcher.h
 +++ b/include/trg/launcher.h
-@@ -217,6 +217,7 @@ struct LauncherConfig {
+@@ -208,6 +208,7 @@ struct LauncherConfig {
  class Ui {
   public:
    float scale() const { return scale_; }
@@ -10,7 +10,7 @@ index f810507..7066397 100644
    const Theme& theme() const;
    const Fonts& fonts() const;
    SettingsStore& settings();
-@@ -305,6 +306,7 @@ class Ui {
+@@ -294,6 +295,7 @@ class Ui {
  
    Launcher* launcher_ = nullptr;
    float scale_ = 1.0f;
@@ -18,7 +18,7 @@ index f810507..7066397 100644
    bool in_rows_ = false;
    int rows_id_ = 0;
    float row_top_ = 0.0f;
-@@ -344,6 +346,8 @@ class Launcher {
+@@ -333,6 +335,8 @@ class Launcher {
  
    LauncherConfig& config() { return config_; }
    const LauncherConfig& config() const { return config_; }
@@ -27,7 +27,7 @@ index f810507..7066397 100644
    SettingsStore& settings() { return *config_.settings; }
  
   private:
-@@ -361,6 +365,8 @@ class Launcher {
+@@ -350,6 +354,8 @@ class Launcher {
    LauncherConfig config_;
    Ui ui_;
    float s_ = 1.0f;
@@ -37,10 +37,10 @@ index f810507..7066397 100644
    bool want_play_ = false, want_quit_ = false;
    std::string status_;
 diff --git a/src/launcher.cpp b/src/launcher.cpp
-index 5bc8dc7..4ce6987 100644
+index c1198cb..d7c1faf 100644
 --- a/src/launcher.cpp
 +++ b/src/launcher.cpp
-@@ -418,9 +418,10 @@ void Ui::DrawRowLines() {
+@@ -376,9 +376,10 @@ void Ui::DrawRowLines() {
    row_lines_.push_back(ImGui::GetItemRectMax().y);
    ImDrawList* dl = ImGui::GetWindowDrawList();
    const ImU32 color = Col(theme().border_row);
@@ -53,7 +53,7 @@ index 5bc8dc7..4ce6987 100644
    }
  }
  
-@@ -1085,6 +1086,8 @@ Result Launcher::Frame() {
+@@ -978,6 +979,8 @@ Result Launcher::Frame() {
    ImGui::PushFont(fonts.regular, fonts.size);
    s_ = ImGui::GetFontSize() / fonts.size;
    ui_.scale_ = s_;
@@ -62,7 +62,7 @@ index 5bc8dc7..4ce6987 100644
    ApplyTheme(config_.theme, s_, fonts.size);
  
    const ImGuiViewport* vp = ImGui::GetMainViewport();
-@@ -1225,7 +1228,7 @@ void Launcher::DrawSidebar(ImVec2 size) {
+@@ -1118,7 +1121,7 @@ void Launcher::DrawSidebar(ImVec2 size) {
    ImGui::BeginChild("##sidebar", size, ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar);
    const float pad = layout::kSidebarPadding * s_;
    const float item_h = layout::SidebarRowFor(int(config_.pages.size()), size.y / s_) * s_;
@@ -71,7 +71,7 @@ index 5bc8dc7..4ce6987 100644
    const int icon_pixels = int(layout::kSidebarIcon * s_ * framebuffer + 0.5f);
    const float icon_size = float(icon_pixels) / framebuffer;
    ImGui::SetCursorPos(ImVec2(pad, pad));
-@@ -1248,7 +1251,7 @@ void Launcher::DrawSidebar(ImVec2 size) {
+@@ -1141,7 +1144,7 @@ void Launcher::DrawSidebar(ImVec2 size) {
      if (icon != ImTextureID{}) {
        // On the pixel grid, so the image stays one texel per pixel.
        const ImVec2 min(std::floor((pos.x + layout::kSidebarIconInset * s_) * framebuffer) / framebuffer,
@@ -80,7 +80,7 @@ index 5bc8dc7..4ce6987 100644
        dl->AddImage(ImTextureRef(icon), min, ImVec2(min.x + icon_size, min.y + icon_size), ImVec2(0, 0), ImVec2(1, 1),
                     Col(selected ? t.on_accent : hot ? t.text : t.dim));
      }
-@@ -1318,10 +1321,12 @@ void Launcher::DrawContent(ImVec2 size) {
+@@ -1211,10 +1214,12 @@ void Launcher::DrawContent(ImVec2 size) {
  
  // Filled behind the panel: on SDL's software renderer a stroked rounded rectangle loses whole sides.
  void Launcher::OutlinePanel(ImVec2 size) {
@@ -96,9 +96,9 @@ index 5bc8dc7..4ce6987 100644
    ImGui::GetWindowDrawList()->AddRectFilled(outer, outer_end, Col(config_.theme.border_panel),
                                              ImGui::GetStyle().ChildRounding + line);
  }
-@@ -1373,7 +1378,8 @@ void Launcher::DrawFooter(ImVec2 origin, float w, float h) {
+@@ -1245,7 +1250,8 @@ void Launcher::DrawFooter(ImVec2 origin, float w, float h) {
      DrawKeyHints(dl, hints, fonts, t, ImVec2(origin.x, cy), s_);
-     if (!hints.empty() && (show_note || show_status)) {
+     if (!hints.empty()) {
        const float x = std::floor(origin.x + hints_w + separator_gap), half = layout::kFooterSeparator * s_ * 0.5f;
 -      dl->AddLine(ImVec2(x, cy - half), ImVec2(x, cy + half), Col(t.border_row), layout::PassiveLineThickness(s_));
 +      dl->AddLine(ImVec2(x, cy - half), ImVec2(x, cy + half), Col(t.border_row),

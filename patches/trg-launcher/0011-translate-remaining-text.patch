@@ -1,8 +1,8 @@
 diff --git a/src/launcher.cpp b/src/launcher.cpp
-index e2d86d0..a5b9c69 100644
+index e3ed3ab..fbc9389 100644
 --- a/src/launcher.cpp
 +++ b/src/launcher.cpp
-@@ -551,7 +551,7 @@ bool Ui::InputText(const char* label, const char* help, const char* key, const c
+@@ -509,7 +509,7 @@ bool Ui::InputText(const char* label, const char* help, const char* key, const c
    std::snprintf(buf, sizeof buf, "%s", settings().Get(key).c_str());
    ImGui::PushID(key);
    ImGui::SetNextItemWidth(-FLT_MIN);
@@ -11,7 +11,7 @@ index e2d86d0..a5b9c69 100644
    if (changed) settings().Set(key, buf);
    ImGui::PopID();
    return changed;
-@@ -741,11 +741,12 @@ void Ui::StatusCard(Status status, const char* title, const char* detail, float
+@@ -699,11 +699,12 @@ void Ui::StatusCard(Status status, const char* title, const char* detail, float
  bool Ui::TaskProgress(Task& task) {
    if (!task.running()) return false;
    const float f = task.fraction();
@@ -26,7 +26,7 @@ index e2d86d0..a5b9c69 100644
    const float cancel_w = 90 * scale_;
    ImGui::ProgressBar(f >= 0.0f ? f : -1.0f * float(ImGui::GetTime()),
                       ImVec2(ImGui::GetContentRegionAvail().x - cancel_w - ImGui::GetStyle().ItemSpacing.x, 0), label);
-@@ -866,7 +867,7 @@ bool Ui::Section(const char* title, bool open_by_default) {
+@@ -759,7 +760,7 @@ bool Ui::Section(const char* title, bool open_by_default) {
    LeaveRows();
    ImGui::Dummy(ImVec2(0, layout::kSectionGap * scale_));
    ImGui::PushFont(fonts().semibold, layout::kTextSection);
@@ -35,7 +35,7 @@ index e2d86d0..a5b9c69 100644
    ImGui::PopFont();
    return open;
  }
-@@ -1212,7 +1213,7 @@ void Launcher::DrawHeader(ImVec2 origin, float w, float h) {
+@@ -1105,7 +1106,7 @@ void Launcher::DrawHeader(ImVec2 origin, float w, float h) {
      ImGui::PopID();
    } else if (!b.subtitle.empty()) {
      dl->AddText(config_.fonts.semibold, subtitle_size, ImVec2(subtitle_x, subtitle_y), subtitle_color,
