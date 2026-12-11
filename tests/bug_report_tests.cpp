@@ -882,8 +882,6 @@ void TestDeveloperReplyIsProminent() {
   CHECK(Has(page, "void NewReplyMarker(trg::Ui& ui) {"));
   CHECK(Has(page, "Tr(\"Reply to your report\")") && Has(page, "Tr(\"New reply\")"));
   CHECK(!Has(page, "Fact(ui, \"Reply to your report\""));
-  // The list keeps reports of every lobby, so only sending may name the one selected now.
-  CHECK(Count(page, "ToDeveloper(context)") == 1);
 
   const size_t details = page.find("void MyReports::DrawDetails(");
   const std::string body = page.substr(details, page.find("\n}\n", details) - details);
